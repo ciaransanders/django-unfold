@@ -74,6 +74,14 @@ Diff baseline: `git diff main...custom`.
   are now **always visible** (dropped the `group-hover/title:block hidden` hover-reveal on
   the wrapping `<span>`, replaced with `inline-block`), and the "Change" link opens in a
   new tab (`target="_blank" rel="noopener"`, matching the existing "View" link).
+- **No light/blank flash between pages (`unfold/layouts/skeleton.html` + `app.js`)**:
+  an inline `<head>` script applies the saved theme (`localStorage.adminTheme`, the key
+  Alpine's `$persist(...).as("adminTheme")` writes, with no `_x_` prefix) to `<html>` and
+  a `<meta name="color-scheme">` before first paint. The `#unfold-theme-colors` `:root`
+  variables moved from `<body>` into `<head>` so they exist before first paint. In
+  `app.js`, `themeBindings` binds the class as an object (`{dark, light}`) so Alpine can
+  remove the class the inline script added, and an `x-effect` keeps the meta in sync;
+  the dark check lives in `isDarkTheme()`.
 
 ## 3. CSS (`src/unfold/styles.css`)
 
@@ -86,6 +94,11 @@ A dedicated `/* Custom Styles - Ciaran Sanders */` block adds:
 - Changeform readonly links: `form .readonly a` → primary color.
 - Autocomplete min width: `.tabular-table .select2.select2-container { min-w-80 }`.
 - Minor: `x-cloak` rule changed `@apply hidden!` → `@apply !hidden`.
+- `html` gets `bg-base-50 dark:bg-base-900`, and `html[x-cloak]` hides with
+  `visibility: hidden` (overriding the global `display: none`) so the cloaked page shows
+  the theme background instead of a blank browser canvas. Upstream's `x-cloak` on
+  `<html>` stays; removing it exposes pre-Alpine states (sidebar drawn open, raw select2
+  selects, uncloaked `x-show` elements).
 
 `src/unfold/static/unfold/css/styles.css` (compiled Tailwind output) is a build artifact
 reflecting the above — regenerate via the project build rather than hand-editing.
@@ -101,3 +114,7 @@ reflecting the above — regenerate via the project build rather than hand-editi
    is the replacement — don't reintroduce the warning icon.
 3. Compiled `static/unfold/css/styles.css` will regenerate on build; resolve conflicts in
    the **source** `src/unfold/styles.css`, not the compiled file.
+4. **Theme flash fix** touches upstream's `skeleton.html` `<head>`/`<body>` and the
+   `theme()` bindings in `app.js`. If upstream changes either (or the `adminTheme`
+   persist key), re-check that the inline head script, the moved `#unfold-theme-colors`
+   block and `isDarkTheme()` still line up.

@@ -242,6 +242,17 @@
   @apply !hidden;
 }
 
+/* Hiding the root with visibility (not display) keeps its background painted, so pages
+   load on the theme's background colour instead of a blank browser canvas. */
+html {
+  @apply bg-base-50 dark:bg-base-900;
+}
+
+html[x-cloak] {
+  display: block !important;
+  visibility: hidden;
+}
+
 .asteriskField {
   @apply text-red-600;
 }
