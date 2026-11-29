@@ -19,6 +19,28 @@
     <head>
         <title>{{ environment_title_prefix|default:"" }} {% block title %}{% endblock %}</title>
 
+        {# Applies the saved theme before first paint so dark mode doesn't flash light while Alpine loads. #}
+        <meta name="color-scheme" content="light">
+        <script>
+            (function () {
+                var theme = "{{ theme|default:"auto"|escapejs }}";
+
+                try {
+                    var storedTheme = JSON.parse(localStorage.getItem("_x_adminTheme"));
+
+                    if (storedTheme) {
+                        theme = storedTheme;
+                    }
+                } catch (error) {}
+
+                var isDark = theme === "dark" || (theme === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+
+                document.documentElement.classList.toggle("dark", isDark);
+                document.documentElement.classList.toggle("light", theme === "light");
+                document.querySelector('meta[name="color-scheme"]').content = isDark ? "dark" : "light";
+            })();
+        </script>
+
         <link href="{% static "unfold/fonts/inter/styles.css" %}" rel="stylesheet">
         <link href="{% static "unfold/fonts/material-symbols/styles.css" %}" rel="stylesheet">
 

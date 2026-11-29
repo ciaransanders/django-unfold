@@ -116,6 +116,13 @@ function theme(defaultTheme = "auto") {
 		switchTheme(theme) {
 			this.adminTheme = theme;
 		},
+		isDarkTheme() {
+			return (
+				this.adminTheme === "dark" ||
+				(this.adminTheme === "auto" &&
+					window.matchMedia("(prefers-color-scheme: dark)").matches)
+			);
+		},
 		themeBindings: {
 			["x-resize.window"]() {
 				if (window.innerWidth <= 1280) {
@@ -126,19 +133,19 @@ function theme(defaultTheme = "auto") {
 				}
 			},
 			["x-bind:class"]() {
-				if (
-					this.adminTheme === "dark" ||
-					(this.adminTheme === "auto" &&
-						window.matchMedia("(prefers-color-scheme: dark)").matches)
-				) {
-					return "dark";
-				}
+				return {
+					dark: this.isDarkTheme(),
+					light: this.adminTheme === "light",
+				};
+			},
+			["x-effect"]() {
+				const colorSchemeMeta = document.querySelector(
+					'meta[name="color-scheme"]',
+				);
 
-				if (this.adminTheme === "light") {
-					return "light";
+				if (colorSchemeMeta) {
+					colorSchemeMeta.content = this.isDarkTheme() ? "dark" : "light";
 				}
-
-				return "";
 			},
 			["x-on:keydown.window"](event) {
 				const isInput =
