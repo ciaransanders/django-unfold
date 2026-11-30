@@ -138,15 +138,6 @@ function theme(defaultTheme = "auto") {
 					light: this.adminTheme === "light",
 				};
 			},
-			["x-effect"]() {
-				const colorSchemeMeta = document.querySelector(
-					'meta[name="color-scheme"]',
-				);
-
-				if (colorSchemeMeta) {
-					colorSchemeMeta.content = this.isDarkTheme() ? "dark" : "light";
-				}
-			},
 			["x-on:keydown.window"](event) {
 				const isInput =
 					document.activeElement.tagName.toLowerCase() === "input" ||

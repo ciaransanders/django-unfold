@@ -76,12 +76,12 @@ Diff baseline: `git diff main...custom`.
   new tab (`target="_blank" rel="noopener"`, matching the existing "View" link).
 - **No light/blank flash between pages (`unfold/layouts/skeleton.html` + `app.js`)**:
   an inline `<head>` script applies the saved theme (`localStorage.adminTheme`, the key
-  Alpine's `$persist(...).as("adminTheme")` writes, with no `_x_` prefix) to `<html>` and
-  a `<meta name="color-scheme">` before first paint. The `#unfold-theme-colors` `:root`
+  Alpine's `$persist(...).as("adminTheme")` writes, with no `_x_` prefix) to `<html>`
+  before first paint. Don't add a dark `<meta name="color-scheme">`: it makes Chromium
+  draw native `title` tooltips in its dark style, which has a clipped white border. The `#unfold-theme-colors` `:root`
   variables moved from `<body>` into `<head>` so they exist before first paint. In
   `app.js`, `themeBindings` binds the class as an object (`{dark, light}`) so Alpine can
-  remove the class the inline script added, and an `x-effect` keeps the meta in sync;
-  the dark check lives in `isDarkTheme()`.
+  remove the class the inline script added; the dark check lives in `isDarkTheme()`.
 
 ## 3. CSS (`src/unfold/styles.css`)
 

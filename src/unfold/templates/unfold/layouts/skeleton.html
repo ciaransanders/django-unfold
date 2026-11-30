@@ -20,7 +20,6 @@
         <title>{{ environment_title_prefix|default:"" }} {% block title %}{% endblock %}</title>
 
         {# Applies the saved theme before first paint so dark mode doesn't flash light while Alpine loads. #}
-        <meta name="color-scheme" content="light">
         <script>
             (function () {
                 var theme = "{{ theme|default:"auto"|escapejs }}";
@@ -37,7 +36,6 @@
 
                 document.documentElement.classList.toggle("dark", isDark);
                 document.documentElement.classList.toggle("light", theme === "light");
-                document.querySelector('meta[name="color-scheme"]').content = isDark ? "dark" : "light";
             })();
         </script>
 
