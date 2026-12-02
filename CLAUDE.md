@@ -16,7 +16,7 @@ Thermaline is the **only** project using this fork and is tightly coupled to it.
   `django-unfold = { git = "https://github.com/CiaranSanders/django-unfold.git", branch = "custom" }`.
   `poetry.lock` pins an exact commit, so pushing `custom` changes nothing in thermaline
   until its lock is updated (`poetry update django-unfold`, run in thermaline).
-- Thermaline runs **Python 3.12** (`requires-python = "~=3.12"`). See the watch-list item
+- Thermaline runs **Python 3.13** (`requires-python = "~=3.13"`, since 2026-12). See the watch-list item
   on `requires-python` below.
 - Thermaline **shadows** these unfold templates from its own `templates/` dir (its
   `DIRS` win over app templates), so upstream changes to them do NOT reach thermaline:
@@ -55,8 +55,7 @@ What worked well on the 2026-12 sync:
 5. Playwright (Firefox) screenshots of the same pages on both servers, plus a scripted
    click-through of the related lookup modal.
 
-Upstream's own tests: `pytest --no-cov` (needs the `dev` dependency group). Run them on
-Python 3.12 too, because upstream only tests 3.13+.
+Upstream's own tests: `pytest --no-cov` (needs the `dev` dependency group).
 
 ## 1. Python API additions
 
@@ -109,9 +108,32 @@ Python 3.12 too, because upstream only tests 3.13+.
   link's text and dispatch `change` so select2 updates. `RelatedObjectLookups.js` is
   byte-identical to `main` again — don't re-add the old `dismissRelatedLookupPopup`
   change (it's no longer called).
-- Known upstream quirk (not ours): after a modal closes, the related-links dropdown
-  stays open, because upstream's capture-phase click handler stops the event before
-  Alpine's handlers see it.
+- **Modal loading spinner + Escape** (`app.js` + `unfold/helpers/modal.html`): a
+  `modalLoading` flag on the body's Alpine `theme()` data shows a centred spinner (and
+  the overlay) while a related-modal iframe or an htmx action dialog (request
+  targeting `#modal-content`) is loading. Escape or an overlay click while loading
+  cancels it (the iframe is dropped on load; the htmx `after:request` is cancelled in
+  the capture phase so the link's `openModal = true` never runs).
+  `closeModalOnIframeEscape()` listens for Escape inside the iframe's window, since
+  key presses there never reach the parent's `keydown.escape.window` handler; it
+  leaves Escape alone when the iframe has its own modal/select2 open.
+- **Close / cancel inside a related modal**: `admin/submit_line.html` adds a
+  `related-modal-close` class to the change form's Close button when `is_popup`, and
+  `app.js` closes the parent modal on clicks on it or on the delete page's
+  `.cancel-link` ("No, take me back") when running inside `iframe.related-modal-frame`
+  (otherwise Close navigated the iframe to the changelist and cancel called a no-op
+  `window.close()`).
+- **`delete_view` allows same-origin framing** (`admin/base.py`,
+  `@xframe_options_sameorigin`, like upstream's `changelist_view`/`changeform_view`).
+  Upstream's related modals open the trash-can link in an iframe, but Django's default
+  `X-Frame-Options: DENY` blocked it, so the link silently did nothing. The iframe
+  load handler also tolerates a blocked (unreadable) document now. **Upstream
+  candidate** (bug in #2284).
+- **⋮ dropdown closes when a related link opens the modal** (`app.js`,
+  `openPopupInModal`). Upstream's capture-phase click handler stops the event before
+  the dropdown's Alpine handlers see it, so it stayed open behind the modal and was
+  still open after picking. The fork sets the dropdown's `openRelatedWidgetWrapper`
+  to false via `Alpine.$data` on the link's (teleported) `<nav>`.
 
 ### Multi-field fieldset lines (restored)
 
@@ -184,28 +206,41 @@ sync), keep upstream's section and re-append the custom block after it.
 ### Building the compiled CSS
 
 `src/unfold/static/unfold/css/styles.css` is a build artifact. Upstream switched to the
-**standalone Tailwind CLI** (#2250, no `package.json`). Use the same version as the
-header of `main`'s compiled file (`/*! tailwindcss v4.3.5 ...`):
+**standalone Tailwind CLI** (#2250, no `package.json`; see
+https://unfoldadmin.com/docs/development/). It's installed system-wide as
+`tailwindcss` (AUR `tailwindcss-bin`):
 
 ```sh
-# download once (verify against the release's sha256sums.txt)
-curl -L -o /tmp/tailwindcss https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-x64
-chmod +x /tmp/tailwindcss
-/tmp/tailwindcss -i src/unfold/styles.css -o src/unfold/static/unfold/css/styles.css --minify
+tailwindcss -i src/unfold/styles.css -o src/unfold/static/unfold/css/styles.css --minify --watch
 ```
 
-Sanity check: building `main`'s `styles.css` with that binary reproduces `main`'s
-compiled file byte-for-byte. On conflicts, take either side of the compiled file and
-rebuild; never hand-merge it.
+Drop `--watch` for a one-off build. Don't use the old gitignored `node_modules/` left
+in this checkout (it has an older Tailwind).
+
+**Version check (do this after every upstream sync, before rebuilding):** the CLI
+must match the version upstream compiled with, or the output drifts from `main`'s and
+conflicts in the compiled file get noisy. `tailwindcss-bin` follows Tailwind releases
+on system updates, so it can move ahead of upstream.
+
+```sh
+tailwindcss --help | head -1                                       # e.g. "≈ tailwindcss v4.3.5"
+git show main:src/unfold/static/unfold/css/styles.css | head -c 40  # "/*! tailwindcss v4.3.5 ..."
+```
+
+If they differ, build with the matching version via npx instead (same flags):
+`npx @tailwindcss/cli@<version> -i src/unfold/styles.css -o src/unfold/static/unfold/css/styles.css --minify`.
+
+Sanity check: building `main`'s `styles.css` with the matching version reproduces
+`main`'s compiled file byte-for-byte (verified with v4.3.5 on the 2026-12 sync). On
+conflicts, take either side of the compiled file and rebuild; never hand-merge it.
 
 ## Merge / rebase watch-list (`main` → `custom`)
 
-1. **`requires-python`**: upstream requires `>=3.13` (#2427). The fork keeps
-   `requires-python = ">=3.12,<4.0"` in `pyproject.toml` because thermaline is on 3.12
-   and Poetry refuses to resolve the dependency otherwise. The code itself still runs on
-   3.12 (upstream's suite passes). Drop this override once thermaline moves to 3.13.
-   `uv.lock` is left as upstream's (it only matters for developing unfold itself).
-   After each sync, re-run the tests on 3.12 and grep for 3.13-only syntax/stdlib.
+1. **`requires-python`**: upstream requires `>=3.13` (#2427). The fork used to override
+   it to `>=3.12` for thermaline; thermaline moved to 3.13 on 2026-12, so
+   `pyproject.toml` is identical to `main` again. If upstream raises the minimum
+   past thermaline's Python, Poetry in thermaline will refuse to resolve the fork:
+   either bump thermaline or override `requires-python` here again.
 2. **Upstream file moves**: `admin.py` → `admin/base.py`, `mixins/` → `admin/mixins/`
    (#2436); in-repo `docs/` deleted. Git's rename detection carried our changes across;
    check `git diff main` after the merge to be sure nothing was dropped.
