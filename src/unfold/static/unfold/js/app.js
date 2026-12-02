@@ -104,6 +104,17 @@ function openPopupInModal() {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 
+			// Custom (fork): stopping the event keeps the ⋮ dropdown's own handlers from
+			// seeing the click, so close the dropdown the link sits in ourselves.
+			const dropdown = link.closest("nav");
+			if (dropdown && window.Alpine) {
+				const dropdownData = Alpine.$data(dropdown);
+
+				if (dropdownData && "openRelatedWidgetWrapper" in dropdownData) {
+					dropdownData.openRelatedWidgetWrapper = false;
+				}
+			}
+
 			const url = new URL(link.href);
 			url.searchParams.set("_popup", "1");
 
@@ -118,9 +129,38 @@ function openPopupInModal() {
 			modalContent.appendChild(iframe);
 			const data = Alpine.$data(document.body);
 
+			// Custom (fork): show a spinner until the iframe has loaded.
+			data.modalLoading = true;
+
 			iframe.addEventListener("load", () => {
-				const iframeDoc =
-					iframe.contentDocument || iframe.contentWindow.document;
+				// Custom (fork): a page that refuses framing (X-Frame-Options) loads as an
+				// unreadable cross-origin document; stop the spinner instead of throwing.
+				let iframeDoc = null;
+
+				try {
+					iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
+				} catch (error) {
+					iframeDoc = null;
+				}
+
+				if (!iframeDoc) {
+					data.modalLoading = false;
+					iframe.remove();
+					return;
+				}
+
+				// Custom (fork): Escape (or a click on the overlay) cancelled it while it
+				// was still loading, so don't pop it open afterwards.
+				if (!data.modalLoading && !data.openModal) {
+					iframe.remove();
+					return;
+				}
+
+				data.modalLoading = false;
+
+				// Custom (fork): once focus is inside the iframe, key presses go to its
+				// window, so the overlay's Escape handler in this window never sees them.
+				closeModalOnIframeEscape(iframe, iframeDoc, data);
 
 				if (iframeDoc.getElementById("django-admin-popup-response-constants")) {
 					data.openModal = false;
@@ -140,6 +180,107 @@ function openPopupInModal() {
 		{ capture: true },
 	);
 }
+
+/*************************************************************
+ * Custom (fork): Close / "No, take me back" inside a related modal close it
+ *************************************************************/
+// The change form's Close button links to the changelist and the delete page's cancel
+// link calls window.close(), which do nothing useful inside the modal's iframe.
+document.addEventListener("click", (event) => {
+	const link = event.target.closest(".related-modal-close, .cancel-link");
+
+	if (
+		!link ||
+		!window.frameElement?.classList.contains("related-modal-frame")
+	) {
+		return;
+	}
+
+	event.preventDefault();
+
+	const data = Alpine.$data(window.parent.document.body);
+	data.openModal = false;
+	data.modalContentClasses = "";
+});
+
+/*************************************************************
+ * Custom (fork): Escape inside a related modal's iframe closes it
+ *************************************************************/
+function closeModalOnIframeEscape(iframe, iframeDoc, data) {
+	// Capture phase, so this runs before the iframe's own handlers have closed
+	// whatever Escape is meant for in there (its own modal, an open select2).
+	iframe.contentWindow.addEventListener(
+		"keydown",
+		(event) => {
+			if (event.key !== "Escape" || !data.openModal) {
+				return;
+			}
+
+			const innerData = iframe.contentWindow.Alpine?.$data(iframeDoc.body);
+
+			if (
+				innerData &&
+				(innerData.openModal ||
+					innerData.modalLoading ||
+					innerData.shortcutsOpen ||
+					innerData.filterModalOpen ||
+					innerData.openCommandResults)
+			) {
+				return;
+			}
+
+			if (iframeDoc.querySelector(".select2-container--open")) {
+				return;
+			}
+
+			data.openModal = false;
+			data.modalContentClasses = "";
+		},
+		{ capture: true },
+	);
+}
+
+/*************************************************************
+ * Custom (fork): spinner while an htmx action dialog loads
+ *************************************************************/
+function isModalContentRequest(event) {
+	return event.detail.ctx?.target?.id === "modal-content";
+}
+
+document.addEventListener("htmx:before:request", (event) => {
+	const data = Alpine.$data(document.body);
+
+	if (isModalContentRequest(event) && !data.openModal) {
+		data.modalLoading = true;
+	}
+});
+
+// Capture phase on document runs before the link's own
+// x-on:htmx:after:request="openModal = true", so a cancelled load can be dropped.
+document.addEventListener(
+	"htmx:after:request",
+	(event) => {
+		const data = Alpine.$data(document.body);
+
+		if (!isModalContentRequest(event) || data.openModal) {
+			return;
+		}
+
+		if (!data.modalLoading) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+
+		data.modalLoading = false;
+	},
+	{ capture: true },
+);
+
+document.addEventListener("htmx:finally:request", (event) => {
+	if (isModalContentRequest(event)) {
+		Alpine.$data(document.body).modalLoading = false;
+	}
+});
 
 /*************************************************************
  * JSON Schema Editor
@@ -214,6 +355,7 @@ function theme(defaultTheme = "auto") {
 		shortcutsOpen: false,
 		openCommandResults: false,
 		openModal: false,
+		modalLoading: false,
 		modalContentClasses: "",
 		filterOpen: false,
 		filterModalOpen: false,

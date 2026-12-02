@@ -50,7 +50,9 @@
                         {% url opts|admin_urlname:'changelist' as changelist_url %}
                         {% add_preserved_filters changelist_url as link %}
 
-                        {% component "unfold/components/button.html" with href=link variant="default" class="w-full lg:w-auto"%}
+                        {# Custom (fork): in a related modal, app.js closes the modal on related-modal-close instead of navigating the iframe. #}
+                        {% if is_popup %}{% firstof "w-full lg:w-auto related-modal-close" as close_classes %}{% else %}{% firstof "w-full lg:w-auto" as close_classes %}{% endif %}
+                        {% component "unfold/components/button.html" with href=link variant="default" class=close_classes %}
                             {% trans "Close" %}
                         {% endcomponent %}
                     {% endif %}
