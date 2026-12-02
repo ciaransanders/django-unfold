@@ -144,6 +144,17 @@ class ModelAdmin(
 
         return response
 
+    # Custom (fork): related modals open the delete link in an iframe too, so like the
+    # changelist and change form it has to allow same-origin framing.
+    @xframe_options_sameorigin
+    def delete_view(
+        self,
+        request: HttpRequest,
+        object_id: str,
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        return super().delete_view(request, object_id, extra_context)
+
     def get_list_display(self, request: HttpRequest) -> list | tuple:
         list_display = super().get_list_display(request)
 
