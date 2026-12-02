@@ -34,7 +34,7 @@ class RadioFilter(admin.SimpleListFilter):
                     [lookup, f"{title} ({facet_counts.get(f'{i}__c', '-')})"]
                 )
         else:
-            choices = self.lookup_choices
+            choices.extend(self.lookup_choices)
 
         yield {
             "form": self.form_class(
