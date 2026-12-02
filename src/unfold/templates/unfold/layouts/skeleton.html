@@ -11,8 +11,8 @@
 {% capture as nav_global_side silent %}{% block nav-global-side %}{% endblock %}{% endcapture %}
 {% capture as actions_items silent %}{% block actions-items %}{% endblock %}{% endcapture %}
 {% capture as extra_userlinks silent %}{% block extra_userlinks %}{% endblock %}{% endcapture %}
-{% capture as show_back_button silent %}{% block show_back_button %}{{ show_back_button }}{% endblock %}{% endcapture %}
-{% capture as is_fullwidth silent %}{% block is_fullwidth %}{{ is_fullwidth }}{% endblock %}{% endcapture %}
+{% capture as show_back_button silent %}{% block show_back_button %}{% if show_back_button|default:False %}1{% endif %}{% endblock %}{% endcapture %}
+{% capture as is_fullwidth silent %}{% block is_fullwidth %}{{ is_fullwidth|default:'' }}{% endblock %}{% endcapture %}
 
 <!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE|default:"en-us" }}" dir="{{ LANGUAGE_BIDI|yesno:"rtl,ltr,auto" }}" {% if theme %}class="{{ theme }}"{% endif %} x-data="theme({% if theme %}'{{ theme }}'{% endif %})" x-bind="themeBindings" x-cloak>
@@ -24,13 +24,22 @@
             (function () {
                 var theme = "{{ theme|default:"auto"|escapejs }}";
 
-                try {
-                    var storedTheme = JSON.parse(localStorage.getItem("adminTheme"));
+                {# Mirrors app.js: a theme set in UNFOLD settings locks it, so localStorage is ignored. #}
+                if (theme === "auto") {
+                    try {
+                        var storedTheme = localStorage.getItem("adminTheme");
 
-                    if (storedTheme) {
-                        theme = storedTheme;
-                    }
-                } catch (error) {}
+                        {# Alpine's $persist (removed upstream) stored the value JSON-encoded, e.g. "\"dark\"". Rewrite it raw so app.js reads it. #}
+                        if (storedTheme && storedTheme.charAt(0) === '"') {
+                            storedTheme = JSON.parse(storedTheme);
+                            localStorage.setItem("adminTheme", storedTheme);
+                        }
+
+                        if (storedTheme) {
+                            theme = storedTheme;
+                        }
+                    } catch (error) {}
+                }
 
                 var isDark = theme === "dark" || (theme === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
 
@@ -69,7 +78,6 @@
         <link href="{% static 'unfold/css/styles.css' %}" rel="stylesheet">
 
         <script src="{% static 'unfold/js/alpine/alpine.anchor.js' %}" defer></script>
-        <script src="{% static 'unfold/js/alpine/alpine.persist.js' %}" defer></script>
         <script src="{% static 'unfold/js/alpine/alpine.sort.js' %}" defer></script>
         <script src="{% static 'unfold/js/alpine/alpine.focus.js' %}" defer></script>
         <script src="{% static 'unfold/js/alpine/alpine.resize.js' %}" defer></script>
@@ -102,5 +110,7 @@
         {% include "unfold/helpers/modal.html" %}
 
         {% include "unfold/helpers/command.html" %}
+
+        {% include "unfold/helpers/shortcuts.html" %}
     </body>
 </html>

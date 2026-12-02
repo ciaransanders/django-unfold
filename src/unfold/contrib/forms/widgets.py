@@ -15,18 +15,23 @@ WYSIWYG_CLASSES = [
     *PROSE_CLASSES,
     "border!",
     "border-base-200!",
-    "border-t-0!",
     "group-[.errors]:border-red-600",
     "max-w-none",
-    "p-4",
-    "rounded-b",
-    "rounded-t-none",
+    "px-3!",
+    "py-2!",
+    "rounded-default!",
+    "shadow-xs",
     "text-base-500",
     "w-full",
-    "focus:outline-hidden",
+    "focus:outline-2!",
+    "focus:-outline-offset-2!",
+    "focus:outline-primary-600!",
     "dark:border-base-700!",
     "dark:text-base-300!",
+    "group-[.errors]:border-red-600!",
+    "focus:group-[.errors]:outline-red-600!",
     "dark:group-[.errors]:border-red-500!",
+    "dark:focus:group-[.errors]:outline-red-500!",
 ]
 
 
@@ -64,7 +69,7 @@ class ArrayWidget(MultiWidget):
 
     def value_from_datadict(
         self, data: QueryDict, files: MultiValueDict, name: str
-    ) -> list:  # ty:ignore[invalid-method-override]
+    ) -> list:  # ty:ignore[incompatible-method-override]
         values = []
 
         for item in data.getlist(name):
@@ -75,7 +80,7 @@ class ArrayWidget(MultiWidget):
 
     def value_omitted_from_data(
         self, data: QueryDict, files: MultiValueDict, name: str
-    ) -> bool:  # ty:ignore[invalid-method-override]
+    ) -> bool:  # ty:ignore[incompatible-method-override]
         return data.getlist(name) not in [[""], *EMPTY_VALUES]
 
     def decompress(self, value: Any) -> list:

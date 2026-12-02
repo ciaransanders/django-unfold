@@ -1,5 +1,6 @@
 {% load unfold %}
 
+{# Custom (fork): row wrapper restored so multi-field lines render side by side. #}
 <div class="{% fieldset_row_classes %} {% if forloop.last %}last{% endif %}">
     {% for field in line %}
         {% with adminform.model_admin.conditional_fields|index:field.field.name as conditional_display %}

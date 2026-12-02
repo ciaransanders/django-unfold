@@ -1,3 +1,4 @@
+import re
 from http import HTTPStatus
 
 import pytest
@@ -78,6 +79,16 @@ def test_actions_list(client, admin_user):
     )
     assert response.status_code == HTTPStatus.OK
     assert "Changelist action successfully executed" in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_actions_list_restores_selected_action(admin_client):
+    response = admin_client.get(reverse_lazy("admin:example_actionuser_changelist"))
+    content = response.content.decode()
+
+    assert 'x-init="action = $el.value"' in content
+    assert 'x-on:pageshow.window="action = $el.value"' in content
+    assert '<button type="submit" x-show="action"' in content
 
 
 @pytest.mark.django_db
@@ -260,6 +271,20 @@ def test_actions_row(client, admin_user):
     )
     assert response.status_code == HTTPStatus.OK
     assert "Changelist row action successfully executed" in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_actions_row_variant(client, admin_user):
+    client.force_login(admin_user)
+    response = client.get(reverse_lazy("admin:example_actionuser_changelist"))
+    assert response.status_code == HTTPStatus.OK
+
+    button = re.search(
+        r'<a href="[^"]*/changelist_row_action_variant/"[^>]*>',
+        response.content.decode(),
+    )
+    assert button is not None
+    assert "bg-green-600" in button.group(0)
 
 
 @pytest.mark.django_db
@@ -643,6 +668,22 @@ def test_submit_line(client, admin_user):
 
     assert response.status_code == HTTPStatus.OK
     assert "Submit line action successfully executed" in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_submit_line_variant(client, admin_user):
+    client.force_login(admin_user)
+    response = client.get(
+        reverse_lazy("admin:example_actionuser_change", args=(admin_user.pk,))
+    )
+    assert response.status_code == HTTPStatus.OK
+
+    button = re.search(
+        r'<button[^>]*name="example_actionuser_submit_line_action_variant"[^>]*>',
+        response.content.decode(),
+    )
+    assert button is not None
+    assert "bg-green-600" in button.group(0)
 
 
 @pytest.mark.django_db

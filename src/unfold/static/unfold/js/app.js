@@ -1,4 +1,10 @@
+window.addEventListener("DOMContentLoaded", () => {
+	blurDjangoQLSearch();
+});
+
 window.addEventListener("load", () => {
+	initJSONSchemaEditor();
+
 	fileInputUpdatePath();
 
 	dateTimeShortcutsOverlay();
@@ -6,6 +12,8 @@ window.addEventListener("load", () => {
 	renderCharts();
 
 	filterForm();
+
+	numericRangeFilter();
 
 	warnWithoutSaving();
 
@@ -16,7 +24,13 @@ window.addEventListener("load", () => {
 	scrollSidebarNav();
 
 	crispyFormset();
+
+	openPopupInModal();
 });
+
+function blurDjangoQLSearch() {
+	document.getElementById("searchbar")?.blur();
+}
 
 function getCurrentTab() {
 	const fragment = window.location.hash?.replace("#", "");
@@ -33,6 +47,133 @@ function getCurrentTab() {
 }
 
 /*************************************************************
+ * Open popup in modal
+ *************************************************************/
+function openPopupInModal() {
+	document.addEventListener("click", (event) => {
+		const link = event.target.closest("a[data-popup-opener]");
+
+		if (!link) {
+			return;
+		}
+
+		const inputId = window.name.replace(/^(lookup)_/, "");
+		const chosenId = link.dataset.popupOpener;
+		const input = window.parent.document.getElementById(inputId);
+		const data = Alpine.$data(window.parent.document.body);
+
+		data.openModal = false;
+		data.modalContentClasses = "";
+
+		// Custom (fork): autocomplete fields are <select>s (select2) that only hold the
+		// options already chosen, so add the picked object as an option and notify select2.
+		if (input.tagName === "SELECT") {
+			const chosenName = link.textContent.trim();
+			const option = Array.from(input.options).find(
+				(item) => item.value === String(chosenId),
+			);
+
+			if (option) {
+				option.selected = true;
+			} else {
+				input.add(new window.parent.Option(chosenName, chosenId, true, true));
+			}
+
+			input.dispatchEvent(new window.parent.Event("change", { bubbles: true }));
+		} else if (
+			input.classList.contains("vManyToManyRawIdAdminField") &&
+			input.value
+		) {
+			input.value += `,${chosenId}`;
+		} else {
+			input.value = chosenId;
+		}
+	});
+
+	document.addEventListener(
+		"click",
+		(event) => {
+			const link = event.target.closest(
+				"a.related-widget-wrapper-link, a.related-lookup",
+			);
+
+			if (!link) {
+				return;
+			}
+
+			event.preventDefault();
+			event.stopImmediatePropagation();
+
+			const url = new URL(link.href);
+			url.searchParams.set("_popup", "1");
+
+			const iframe = document.createElement("iframe");
+
+			iframe.name = link.id;
+			iframe.src = url;
+			iframe.classList.add("related-modal-frame");
+
+			const modalContent = document.getElementById("modal-content");
+			modalContent.innerHTML = "";
+			modalContent.appendChild(iframe);
+			const data = Alpine.$data(document.body);
+
+			iframe.addEventListener("load", () => {
+				const iframeDoc =
+					iframe.contentDocument || iframe.contentWindow.document;
+
+				if (iframeDoc.getElementById("django-admin-popup-response-constants")) {
+					data.openModal = false;
+					data.modalContentClasses = "";
+				} else {
+					data.openModal = true;
+					data.modalContentClasses =
+						"max-w-7xl border border-transparent dark:border-base-800";
+
+					Alpine.nextTick(() => {
+						const height = iframeDoc.body.scrollHeight;
+						iframe.style.height = `${height}px`;
+					});
+				}
+			});
+		},
+		{ capture: true },
+	);
+}
+
+/*************************************************************
+ * JSON Schema Editor
+ *************************************************************/
+function initJSONSchemaEditor() {
+	document.querySelectorAll(".jsonschema-container").forEach((container) => {
+		const el = document.getElementById(container.dataset.targetId);
+
+		const instance = new Jedison.Create({
+			container: container,
+			theme: new ThemeUnfold(
+				JSON.parse(document.getElementById("formClasses").textContent),
+			),
+			schema: JSON.parse(
+				document.getElementById(container.dataset.schemaId).textContent,
+			),
+			enablePropertiesToggle: true,
+		});
+
+		const parsedValue = JSON.parse(el.value);
+		if (
+			parsedValue &&
+			(typeof parsedValue !== "object" || Object.keys(parsedValue).length > 0)
+		) {
+			instance.setValue(parsedValue);
+		}
+
+		instance.on("change", () => {
+			el.value = JSON.stringify(instance.getValue());
+		});
+	});
+}
+
+/*************************************************************
  * Switch theme
  *************************************************************/
 function isFilterModalOpen() {
@@ -46,6 +187,8 @@ function isFilterModalOpen() {
 }
 
 function theme(defaultTheme = "auto") {
+	const themeLocked = defaultTheme !== "auto";
+
 	return {
 		sidebarWidth: localStorage.getItem("sidebarWidth") || 288,
 		sidebarOpen() {
@@ -67,60 +210,37 @@ function theme(defaultTheme = "auto") {
 				localStorage.setItem("sidebarOpen", this.sidebarOpen ? "1" : "0");
 			}
 		},
+		siteDropdownOpen: false,
+		shortcutsOpen: false,
+		openCommandResults: false,
 		openModal: false,
+		modalContentClasses: "",
 		filterOpen: false,
 		filterModalOpen: false,
 		openAllApplications: false,
-		adminTheme: Alpine.$persist(defaultTheme).as("adminTheme"),
+		adminTheme: themeLocked
+			? defaultTheme
+			: localStorage.getItem("adminTheme") || defaultTheme,
 		init() {
-			this.$watch("openModal", (value) => {
-				if (value) {
-					document
-						.getElementsByTagName("body")[0]
-						.classList.add("overflow-hidden");
-				} else {
-					document
-						.getElementsByTagName("body")[0]
-						.classList.remove("overflow-hidden");
-				}
-			});
-
 			this.$watch("filterOpen", (value) => {
 				if (isFilterModalOpen()) {
-					if (value) {
-						this.filterModalOpen = true;
-						document
-							.getElementsByTagName("body")[0]
-							.classList.add("overflow-hidden");
-					} else {
-						this.filterModalOpen = false;
-						document
-							.getElementsByTagName("body")[0]
-							.classList.remove("overflow-hidden");
-					}
-				}
-			});
-
-			this.$watch("openAllApplications", (value) => {
-				if (value) {
-					document
-						.getElementsByTagName("body")[0]
-						.classList.add("overflow-hidden");
-				} else {
-					document
-						.getElementsByTagName("body")[0]
-						.classList.remove("overflow-hidden");
+					this.filterModalOpen = !!value;
 				}
 			});
 		},
 		switchTheme(theme) {
+			if (themeLocked) {
+				return;
+			}
+
 			this.adminTheme = theme;
+			localStorage.setItem("adminTheme", theme);
 		},
 		isDarkTheme() {
 			return (
 				this.adminTheme === "dark" ||
 				(this.adminTheme === "auto" &&
-					window.matchMedia("(prefers-color-scheme: dark)").matches)
+					window.parent.matchMedia("(prefers-color-scheme: dark)").matches)
 			);
 		},
 		themeBindings: {
@@ -148,6 +268,16 @@ function theme(defaultTheme = "auto") {
 					return;
 				}
 
+				if (event.shiftKey && event.key === "?") {
+					event.preventDefault();
+					this.shortcutsOpen = !this.shortcutsOpen;
+				}
+
+				if (event.key === "/") {
+					event.preventDefault();
+					document.getElementById("searchbar")?.focus();
+				}
+
 				if (!event.metaKey && !event.ctrlKey && event.key === "[") {
 					event.preventDefault();
 					this.sidebarToggle();
@@ -172,13 +302,13 @@ function theme(defaultTheme = "auto") {
 				}
 
 				if ((event.metaKey || event.ctrlKey) && event.key === "e") {
+					if (themeLocked) {
+						return;
+					}
+
 					event.preventDefault();
 
-					if (this.adminTheme === "light") {
-						this.adminTheme = "dark";
-					} else {
-						this.adminTheme = "light";
-					}
+					this.switchTheme(this.adminTheme === "light" ? "dark" : "light");
 				}
 			},
 		},
@@ -286,6 +416,7 @@ function sortRecords(e) {
 	e.from.querySelectorAll(`.form-group.original`).forEach((row, index) => {
 		input = row.querySelector(`input[name$=-${e.from.dataset.orderingField}]`);
 		input.value = index;
+		input.dispatchEvent(new Event("input", { bubbles: true }));
 	});
 
 	e.from
@@ -294,6 +425,7 @@ function sortRecords(e) {
 		)
 		.forEach((input, index) => {
 			input.value = index;
+			input.dispatchEvent(new Event("input", { bubbles: true }));
 		});
 }
 
@@ -311,25 +443,6 @@ const moveRecords = (e) => {
 };
 
 /*************************************************************
- * Search form
- *************************************************************/
-function searchForm() {
-	return {
-		applyShortcut(event) {
-			if (
-				event.key === "/" &&
-				document.activeElement.tagName.toLowerCase() !== "input" &&
-				document.activeElement.tagName.toLowerCase() !== "textarea" &&
-				!document.activeElement.isContentEditable
-			) {
-				event.preventDefault();
-				this.$refs.searchInput.focus();
-			}
-		},
-	};
-}
-
-/*************************************************************
  * Search command
  *************************************************************/
 function searchCommand() {
@@ -339,18 +452,19 @@ function searchCommand() {
 		totalItems: 0,
 		currentIndex: 0,
 		hasResponse: false,
-		openCommandResults: false,
 		searchTerm: "",
 		commandHistory: JSON.parse(localStorage.getItem("commandHistory") || "[]"),
 		handleOpen() {
-			this.openCommandResults = true;
-			this.toggleBodyOverflow();
-			setTimeout(() => {
-				this.$refs.searchInputCommand.focus();
-			}, 20);
+			this.openCommandResults = !this.openCommandResults;
 
-			this.items = document.querySelectorAll("#command-history li");
-			this.totalItems = this.items.length;
+			if (this.openCommandResults) {
+				Alpine.nextTick(() => {
+					this.$refs.searchInputCommand.focus();
+				});
+
+				this.items = document.querySelectorAll("#command-history li");
+				this.totalItems = this.items.length;
+			}
 		},
 		handleShortcut(event) {
 			if (
@@ -366,7 +480,6 @@ function searchCommand() {
 		},
 		handleClear() {
 			if (this.$refs.searchInputCommand.value === "") {
-				this.toggleBodyOverflow();
 				this.openCommandResults = false;
 				this.el.innerHTML = "";
 				this.searchTerm = "";
@@ -378,7 +491,6 @@ function searchCommand() {
 			}
 		},
 		handleOutsideClick() {
-			this.toggleBodyOverflow();
 			this.$refs.searchInputCommand.value = "";
 			this.searchTerm = "";
 			this.openCommandResults = false;
@@ -387,14 +499,12 @@ function searchCommand() {
 			this.currentIndex = 0;
 		},
 		handleContentLoaded(event) {
-			if (
-				event.target.id !== "command-results" &&
-				event.target.id !== "command-results-list"
-			) {
+
+			if (event.target.id !== "search-input-command") {
 				return;
 			}
 
-			this.hasResponse = event.detail.xhr.response.length > 0;
+			this.hasResponse = event.detail.ctx.text.length > 0;
 
 			const commandResultsList = document.getElementById(
 				"command-results-list",
@@ -427,11 +537,6 @@ function searchCommand() {
 
 			this.searchTerm = this.$refs.searchInputCommand.value;
 		},
-		toggleBodyOverflow() {
-			document
-				.getElementsByTagName("body")[0]
-				.classList.toggle("overflow-hidden");
-		},
 		scrollToActiveItem() {
 			const item = this.items[this.currentIndex - 1];
 
@@ -455,6 +560,10 @@ function searchCommand() {
 			}
 		},
 		selectItem(addHistory, openInNewTab = false) {
+			if (this.currentIndex === 0) {
+				return;
+			}
+
 			const link = this.items[this.currentIndex - 1].querySelector("a");
 			const data = {
 				title: link.dataset.title,
@@ -560,19 +669,73 @@ const warnWithoutSaving = () => {
 /*************************************************************
  * Filter form
  *************************************************************/
-const filterForm = () => {
-	const filterForm = document.getElementById("filter-form");
+function filterForm() {
+	function removeEmptyFilterFields(formId) {
+		const filterForm = document.getElementById(formId);
 
-	if (!filterForm) {
-		return;
+		if (!filterForm) {
+			return;
+		}
+
+		filterForm.addEventListener("formdata", (event) => {
+			Array.from(event.formData.entries()).forEach(([key, value]) => {
+				if (value === "") event.formData.delete(key);
+			});
+		});
 	}
 
-	filterForm.addEventListener("formdata", (event) => {
-		Array.from(event.formData.entries()).forEach(([key, value]) => {
-			if (value === "") event.formData.delete(key);
-		});
-	});
+	removeEmptyFilterFields("filter-form");
+
+	removeEmptyFilterFields("vertical-filter-form");
 };
+
+/*************************************************************
+ * Numeric range filter
+ *************************************************************/
+function numericRangeFilter() {
+	document
+		.querySelectorAll(".admin-numeric-filter-wrapper")
+		.forEach((wrapper) => {
+			const inputTo = wrapper.querySelectorAll("input[type=number]")[1];
+			const inputFrom = wrapper.querySelectorAll("input[type=number]")[0];
+			const rangeTo = wrapper.querySelectorAll("input[type=range]")[1];
+			const gradientDirection =
+				getComputedStyle(rangeTo).direction === "rtl" ? "left" : "right";
+
+			function recalculateActiveRange() {
+				const rangeDistance = inputTo.max - inputTo.min;
+				const fromPosition = inputFrom.value - inputTo.min;
+				const toPosition = inputTo.value - inputTo.min;
+
+				rangeTo.style.background = `linear-gradient(
+				to ${gradientDirection},
+				transparent 0%,
+				transparent ${(fromPosition / rangeDistance) * 100}%,
+				var(--color-primary-500) ${(fromPosition / rangeDistance) * 100}%,
+				var(--color-primary-500) ${(toPosition / rangeDistance) * 100}%,
+				transparent ${(toPosition / rangeDistance) * 100}%,
+				transparent 100%)`;
+			}
+
+			recalculateActiveRange();
+
+			wrapper.querySelectorAll("input[type=range]").forEach((input, index) => {
+				input.addEventListener("input", (event) => {
+					wrapper.querySelectorAll("input[type=number]")[index].value =
+						event.target.value;
+					recalculateActiveRange();
+				});
+			});
+
+			wrapper.querySelectorAll("input[type=number]").forEach((input, index) => {
+				input.addEventListener("input", (event) => {
+					wrapper.querySelectorAll("input[type=range]")[index].value =
+						event.target.value;
+					recalculateActiveRange();
+				});
+			});
+		});
+}
 
 /*************************************************************
  * Class watcher
@@ -606,6 +769,7 @@ function dateTimeShortcutsOverlay() {
 
 			if (display === "block" || hasOpenAttribute) {
 				overlay.style.display = "block";
+				mutationRecord.target.setAttribute("closedby", "any");
 			} else {
 				overlay.style.display = "none";
 			}
@@ -717,6 +881,14 @@ const DEFAULT_CHART_OPTIONS = {
 					return false;
 				}
 
+				const customDataset = context.chart.data.datasets.find((dataset) =>
+					Object.hasOwn(dataset, "displayXAxis"),
+				);
+
+				if (customDataset) {
+					return customDataset.displayXAxis;
+				}
+
 				return true;
 			},
 			border: {
@@ -740,6 +912,14 @@ const DEFAULT_CHART_OPTIONS = {
 			display: (context) => {
 				if (["pie", "doughnut", "radar"].includes(context.chart.config.type)) {
 					return false;
+				}
+
+				const customDataset = context.chart.data.datasets.find((dataset) =>
+					Object.hasOwn(dataset, "displayYAxis"),
+				);
+
+				if (customDataset) {
+					return customDataset.displayYAxis;
 				}
 
 				return true;
@@ -871,11 +1051,20 @@ const renderCharts = () => {
 		Chart.defaults.font.family = "Inter";
 		Chart.defaults.font.size = 12;
 
+		const chartConfig = {
+			...CHART_OPTIONS,
+			responsive: chart.dataset?.responsive !== "false",
+		};
+
+		if ("tooltip" in chart.dataset) {
+			chartConfig.plugins.tooltip = chart.dataset.tooltip !== "false";
+		}
+
 		charts.push(
 			new Chart(ctx, {
 				type: type || "bar",
 				data: parsedData,
-				options: options ? JSON.parse(options) : { ...CHART_OPTIONS },
+				options: options ? JSON.parse(options) : chartConfig,
 			}),
 		);
 	}
@@ -1143,7 +1332,7 @@ function updateStackedCounter(rowsParent) {
 /*************************************************************
  * Reinitialize inlines after pagination AJAX request
  *************************************************************/
-document.addEventListener("htmx:afterSettle", (e) => {
+document.addEventListener("htmx:after:swap", (e) => {
 	e.target.querySelectorAll(".form-row").forEach((formRow) => {
 		formRow.dispatchEvent(
 			new CustomEvent("formset:added", {

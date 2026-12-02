@@ -53,19 +53,13 @@
     return showAdminPopup(triggeringLink, /^lookup_/, true);
   }
 
-  function dismissRelatedLookupPopup(win, chosenId, chosenName) {
+  function dismissRelatedLookupPopup(win, chosenId) {
     const name = removePopupIndex(win.name);
     const elem = document.getElementById(name);
-    const elemName = elem.nodeName.toUpperCase();
-    if (elemName === 'SELECT') {
-      elem.options[elem.options.length] = new Option(chosenName, chosenId, true, true);
-      elem.dispatchEvent(new Event('change', { 'bubbles': true }));
-    } else if (elemName === 'INPUT') {
-      if (elem.classList.contains('vManyToManyRawIdAdminField') && elem.value) {
-        elem.value += ',' + chosenId;
-      } else {
-        document.getElementById(name).value = chosenId;
-      }
+    if (elem.classList.contains("vManyToManyRawIdAdminField") && elem.value) {
+      elem.value += "," + chosenId;
+    } else {
+      document.getElementById(name).value = chosenId;
     }
     const index = relatedWindows.indexOf(win);
     if (index > -1) {
@@ -269,7 +263,8 @@
     setPopupIndex();
     $("a[data-popup-opener]").on("click", function (event) {
       event.preventDefault();
-      opener.dismissRelatedLookupPopup(window, $(this).data("popup-opener"), $(this).text());
+      // !CHANGED not needed when displayed in a popup
+      // opener.dismissRelatedLookupPopup(window, $(this).data("popup-opener"));
     });
     $("body").on(
       "click",

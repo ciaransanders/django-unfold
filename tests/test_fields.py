@@ -4,8 +4,9 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import ReadOnlyPasswordHashWidget
 from django.contrib.contenttypes.models import ContentType
-from django.test import override_settings
+from django.core.exceptions import ValidationError
 from example.admin import UserAdmin
+from example.models import User
 
 from unfold.fields import (
     UnfoldAdminAutocompleteModelChoiceField,
@@ -13,8 +14,10 @@ from unfold.fields import (
     UnfoldAdminMultipleAutocompleteModelChoiceField,
     UnfoldAdminReadonlyField,
 )
-from unfold.settings import CONFIG_DEFAULTS
+from unfold.models.fields import JSONSchemaField
 from unfold.sites import UnfoldAdminSite
+
+NOT_CALLABLE = "NOT_CALLABLE"
 
 
 class ExampleForm(forms.ModelForm):
@@ -46,6 +49,26 @@ def test_unfold_admin_readonly_field(user_factory):
     assert "Username" in str(readonly_field.label_tag())
     assert "sample@example.com" == readonly_field.contents()
     assert not readonly_field.url
+
+
+@pytest.mark.django_db
+def test_unfold_admin_readonly_field_special(user_factory):
+    user = user_factory(username="sample@example.com")
+
+    form = ExampleForm(instance=user)
+    form.fields["username"].widget.read_only = True
+
+    readonly_field = UnfoldAdminReadonlyField(
+        form=form,
+        field="username",
+        is_first=True,
+        model_admin=UserAdmin(get_user_model(), UnfoldAdminSite()),
+    )
+
+    assert (
+        readonly_field.contents()
+        == '<input type="text" name="username" value="sample@example.com" maxlength="150">'
+    )
 
 
 @pytest.mark.django_db
@@ -96,6 +119,7 @@ def test_unfold_admin_readonly_resolved_field(monkeypatch, user_factory):
     assert not readonly_field.is_json
     assert not readonly_field.is_image
     assert not readonly_field.is_file
+    assert not readonly_field.wrapper_class
     assert "-" == readonly_field.contents()
 
 
@@ -312,31 +336,6 @@ def test_unfold_admin_field():
     )
 
 
-@override_settings(
-    UNFOLD={
-        **CONFIG_DEFAULTS,
-        **{
-            "EXTENSIONS": {
-                "modeltranslation": {
-                    "flags": {
-                        "en": "🇬🇧",
-                    },
-                },
-            },
-        },
-    }
-)
-@pytest.mark.django_db
-def test_unfold_admin_field_flag(user_factory):
-    user = user_factory(username="sample@example.com")
-    form = ExampleForm(instance=user)
-    form.fields["username"].label = "Username [en]"
-
-    admin_field = UnfoldAdminField(form=form, field="username", is_first=True)
-
-    assert "Username 🇬🇧" in str(admin_field.label_tag())
-
-
 @pytest.mark.django_db
 def test_unfold_admin_autocomplete_field(user_factory):
     user = user_factory(username="sample@example.com")
@@ -361,3 +360,148 @@ def test_unfold_admin_multiple_autocomplete_field(user_factory):
     )
 
     assert form.fields["username"].widget.attrs["data-ajax--url"] == "/admin/"
+
+
+@pytest.mark.django_db
+def test_unfold_json_schema_field():
+    user = User.objects.create(
+        username="jsonschematest",
+        password="password",
+        data={
+            "name": "John",
+            "age": 25,
+        },
+    )
+    user.full_clean()
+
+    user.data = None
+    user.full_clean()
+
+    user.data = {
+        "name": "Jane",
+        "age": 25,
+        "extra": "not allowed",
+    }
+
+    with pytest.raises(ValidationError):
+        user.full_clean()
+
+    user.data = {
+        "name": "Jane",
+        "age": "not_a_number",
+    }
+
+    with pytest.raises(ValidationError) as e:
+        user.full_clean()
+
+    assert "age" in str(e.value)
+
+
+def json_schema_field_schema():
+    return {
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+            },
+            "age": {
+                "type": "number",
+            },
+        },
+    }
+
+
+def test_unfold_json_schema_field_successfully_validates_data():
+    field = JSONSchemaField(schema="tests.test_fields.json_schema_field_schema")
+
+    try:
+        field.validate(
+            {
+                "name": "John",
+                "age": 25,
+            },
+            None,
+        )
+    except ValidationError as e:
+        pytest.fail(f"ValidationError raised: {e}")
+
+
+def test_unfold_json_schema_field_invalid_data():
+    field = JSONSchemaField(
+        schema={
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                },
+                "age": {
+                    "type": "number",
+                },
+            },
+        }
+    )
+
+    with pytest.raises(ValidationError) as e:
+        field.validate(
+            {
+                "name": "John",
+                "age": "this_is_string",
+            },
+            None,
+        )
+
+    assert "[\"age: 'this_is_string' is not of type 'number'\"]" in str(e.value)
+
+
+def test_unfold_json_schema_package_not_installed(monkeypatch):
+    import builtins
+
+    field = JSONSchemaField(
+        schema={
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                },
+            },
+        }
+    )
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "jsonschema":
+            raise ImportError("No module named 'jsonschema'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+
+    try:
+        field.validate(
+            {
+                "name": "John",
+            },
+            None,
+        )
+    except ImportError:
+        pytest.fail("ImportError raised when jsonschema is not installed.")
+
+
+def test_unfold_json_schema_field_import_from_dotted_path():
+    with pytest.raises(ImportError) as e:
+        JSONSchemaField(schema="example.schemas.UserSchema")
+
+    assert (
+        "Could not import callable schema from dotted path 'example.schemas.UserSchema': No module named 'example.schemas'"
+        in str(e.value)
+    )
+
+
+def test_unfold_json_schema_field_import_from_dotted_path_is_not_callable():
+    with pytest.raises(ImportError) as e:
+        JSONSchemaField(schema="tests.test_fields.NOT_CALLABLE")
+
+    assert (
+        "The imported schema object from 'tests.test_fields.NOT_CALLABLE' must be callable."
+        in str(e.value)
+    )

@@ -1,4 +1,4 @@
-<span class="sidebar-badge font-semibold h-[18px] leading-[18px] ml-2 px-1 relative rounded-xs text-center text-[11px] whitespace-nowrap uppercase min-w-[18px]
+<span class="sidebar-badge font-semibold h-[18px] leading-[18px] px-1 relative rounded-xs text-center text-[11px] whitespace-nowrap uppercase min-w-[18px]
              {% if style == "solid" %}
                  text-white text-shadow-xs
              {% endif %}
@@ -39,6 +39,7 @@
                      bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-400
                  {% endif %}
              {% endif %}
+             {% if class %} {{ class }}{% endif %}
             ">
     {{ value }}
 </span>

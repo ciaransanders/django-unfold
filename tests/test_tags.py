@@ -4,7 +4,7 @@ from http import HTTPStatus
 
 import pytest
 from django import forms
-from django.contrib.admin.helpers import AdminField
+from django.contrib.admin.helpers import AdminField, Fieldset
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ObjectDoesNotExist
@@ -18,6 +18,7 @@ from example.models import User
 
 from unfold.components import BaseComponent, register_component
 from unfold.enums import ActionVariant
+from unfold.exceptions import UnfoldException
 from unfold.fields import UnfoldAdminField, UnfoldAdminReadonlyField
 from unfold.sites import UnfoldAdminSite
 from unfold.views import ChangeList
@@ -348,6 +349,61 @@ def test_tags_has_active_item():
 
 
 @pytest.mark.django_db
+def test_tags_has_nested_file_field():
+    class TextForm(forms.Form):
+        name = forms.CharField()
+
+    class FileForm(forms.Form):
+        upload = forms.FileField()
+
+    class EmptyParentForm(forms.Form):
+        name = forms.CharField()
+
+    class AdminFormSet:
+        def __init__(self, formset):
+            self.formset = formset
+
+    def inline(form):
+        return AdminFormSet(forms.formset_factory(form, extra=0)())
+
+    def parent_formset():
+        return forms.formset_factory(TextForm, extra=1)()
+
+    template = Template(
+        "{% load unfold %}{% if inline_admin_formsets|has_nested_file_field %}multipart{% else %}plain{% endif %}"
+    )
+
+    with_file = parent_formset()
+    with_file.forms[0].nested_formsets = [inline(FileForm)]
+
+    without_file = parent_formset()
+    without_file.forms[0].nested_formsets = [inline(TextForm)]
+
+    empty_form_file = forms.formset_factory(EmptyParentForm, extra=0)()
+    empty_form_file.form.nested_formsets = [inline(FileForm)]
+
+    deeper_file = parent_formset()
+    child = parent_formset()
+    child.forms[0].nested_formsets = [inline(FileForm)]
+    deeper_file.forms[0].nested_formsets = [AdminFormSet(child)]
+
+    assert "multipart" in template.render(
+        Context({"inline_admin_formsets": [AdminFormSet(with_file)]})
+    )
+    assert "plain" in template.render(
+        Context({"inline_admin_formsets": [AdminFormSet(without_file)]})
+    )
+    assert "multipart" in template.render(
+        Context({"inline_admin_formsets": [AdminFormSet(empty_form_file)]})
+    )
+    assert "multipart" in template.render(
+        Context({"inline_admin_formsets": [AdminFormSet(deeper_file)]})
+    )
+    assert "plain" in template.render(Context({"inline_admin_formsets": []}))
+    assert "plain" in template.render(Context({"inline_admin_formsets": None}))
+
+
+@pytest.mark.django_db
 def test_tags_index():
     response = Template('{% load unfold %}{{ value|index:"sample" }}').render(
         Context(
@@ -399,6 +455,25 @@ def test_tags_do_component():
     ).render(Context({}))
 
     assert "Sample button title" in response
+
+
+@pytest.mark.parametrize(
+    "variant, css_class",
+    [
+        (ActionVariant.DEFAULT, "bg-white"),
+        (ActionVariant.PRIMARY, "bg-primary-600"),
+        (ActionVariant.SUCCESS, "bg-green-600"),
+        (ActionVariant.INFO, "bg-blue-600"),
+        (ActionVariant.WARNING, "bg-orange-600"),
+        (ActionVariant.DANGER, "bg-red-600"),
+    ],
+)
+def test_tags_do_component_button_variant(variant, css_class):
+    response = Template(
+        '{% load unfold %} {% component "unfold/components/button.html" with variant=variant %}{% endcomponent %}'
+    ).render(Context({"variant": variant.value}))
+
+    assert css_class in response
 
 
 @pytest.mark.django_db
@@ -490,7 +565,23 @@ def test_tags_add_css_class():
 
 
 @pytest.mark.django_db
-def test_tags_preserve_changelist_filters(rf, user_factory):
+def test_tags_preserve_changelist_filters_wrong_mode(rf, user_factory):
+    with pytest.raises(
+        UnfoldException, match="Invalid mode 'wrong' for preserve_filters tag"
+    ):
+        Template("{% load unfold %} {% preserve_filters 'wrong' %}").render(
+            RequestContext(
+                rf.get("/"),
+                {
+                    "cl": None,
+                },
+            )
+        )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("mode", ["horizontal", "vertical"])
+def test_tags_preserve_changelist_filters(rf, user_factory, mode):
     user = user_factory(username="sample@example.com", is_superuser=True, is_staff=True)
     request = rf.get("/")
     request.user = user
@@ -503,7 +594,8 @@ def test_tags_preserve_changelist_filters(rf, user_factory):
         else changelist_view.context
     )
 
-    response = Template("{% load unfold %} {% preserve_filters %}").render(
+    template = f"{{% load unfold %}} {{% preserve_filters '{mode}' %}}"
+    response = Template(template).render(
         RequestContext(
             rf.get("/?is_staff__exact=1"),
             {
@@ -514,7 +606,7 @@ def test_tags_preserve_changelist_filters(rf, user_factory):
 
     assert '<input type="hidden" name="is_staff__exact" value="1">' in response
 
-    response = Template("{% load unfold %} {% preserve_filters %}").render(
+    response = Template(template).render(
         RequestContext(
             rf.get("/?is_staff__exact=1"),
             {
@@ -569,17 +661,27 @@ def test_tags_fieldset_rows_classes(rf, user_factory):
 
 
 @pytest.mark.django_db
-def test_tags_fieldset_row_classes(rf, user_factory):
-    user = user_factory(username="sample@example.com", is_superuser=True, is_staff=True)
-    request = rf.get("/")
-    request.user = user
+def test_tags_fieldset_row_classes_multiple_fields_in_line(rf):
+    # Custom (fork): multi-field fieldset lines render side by side in a grid.
+    class LineForm(forms.Form):
+        first = forms.CharField()
+        second = forms.CharField()
+        third = forms.CharField()
 
-    user_admin = UserAdmin(User, UnfoldAdminSite())
-    changeform_view = user_admin.changeform_view(
-        request=request, object_id=str(user.pk)
+    fieldset = Fieldset(LineForm(), fields=(("first", "second"), "third"))
+    lines = list(fieldset)
+
+    multi = Template("{% load unfold %}{% fieldset_row_classes %}").render(
+        Context({"line": lines[0]})
+    )
+    single = Template("{% load unfold %}{% fieldset_row_classes %}").render(
+        Context({"line": lines[1]})
     )
 
-    assert "form-row" in changeform_view.render().content.decode()
+    assert "field-row" in multi.split()
+    assert "grid" in multi.split()
+    assert "lg:grid-cols-2" in multi.split()
+    assert "grid" not in single.split()
 
 
 @pytest.mark.django_db
@@ -850,6 +952,30 @@ def test_tags_querystring_params(rf):
     ).render(RequestContext(rf.get("/?example2=value2&example1=value3"), {}))
 
     assert "example1=value1" in response
+
+
+@pytest.mark.django_db
+def test_tags_header_title_can_not_reverse(
+    rf, user_factory, invoice_factory, invoice_item_factory
+):
+    user = user_factory(username="sample@example.com")
+    request = rf.get("/")
+    request.user = user
+
+    invoice = invoice_factory(user=user)
+    invoice_item = invoice_item_factory(invoice=invoice)
+
+    response = Template("{% load unfold %} {% header_title %}").render(
+        RequestContext(
+            request,
+            {
+                "object": invoice_item,
+            },
+        )
+    )
+
+    assert response.count("<a href=") == 1
+    assert "Invoice items" in response
 
 
 @pytest.mark.django_db

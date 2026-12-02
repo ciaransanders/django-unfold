@@ -10,21 +10,25 @@
             {% endblock %}
         {% endif %}
 
-        <div id="main" class="bg-white flex flex-col grow min-w-0 dark:bg-base-900 {% element_classes 'main' %}">
+        <div id="main" class="bg-white flex flex-col grow min-w-0 dark:bg-base-900 {% element_classes 'main' %} {% if is_popup %}pt-4{% endif %}">
             {% block header %}
-                {% include "unfold/helpers/header.html" %}
+                {% if not is_popup %}
+                    {% include "unfold/helpers/header.html" %}
+                {% endif %}
             {% endblock %}
 
             {% block messages %}
-                <div class="px-4">
-                    <div class="{% if not cl.model_admin.list_fullwidth and not adminform.model_admin.changeform_fullwidth and is_fullwidth != "1" %}container{% endif %} mx-auto {% element_classes 'messages' %}">
-                        {% include "unfold/helpers/messages.html" %}
+                {% if messages %}
+                    <div class="px-4">
+                        <div class="{% if not cl.model_admin.list_fullwidth and not adminform.model_admin.changeform_fullwidth and is_fullwidth != "1" %}container{% endif %} mx-auto {% element_classes 'messages' %}">
+                            {% include "unfold/helpers/messages.html" %}
+                        </div>
                     </div>
-                </div>
+                {% endif %}
             {% endblock messages %}
 
             <div class="@container px-4 pb-4 grow">
-                <div id="content" class="{% if not cl.model_admin.list_fullwidth and not adminform.model_admin.changeform_fullwidth and is_fullwidth != "1" %}container{% endif %} mx-auto {% block coltype %}colM{% endblock %} {% element_classes 'content' %}">
+                <div id="content" class="{% if not cl.model_admin.list_fullwidth and not adminform.model_admin.changeform_fullwidth and is_fullwidth != "1" and not is_popup %}container{% endif %} mx-auto {% block coltype %}colM{% endblock %} {% element_classes 'content' %}">
                     {% if errors or adminform.form.non_field_errors %}
                         <div class="flex flex-col gap-4">
                             {% include "unfold/helpers/messages/errornote.html" with errors=errors %}

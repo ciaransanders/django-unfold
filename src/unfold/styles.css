@@ -9,6 +9,8 @@
   }
 }
 
+@custom-variant aria-invalid (&[aria-invalid="true"]);
+
 @source inline("aspect-square flex-1 group-hover:block self-start font-bold bg-white/[.06] border-white/40 h-[64px] w-[65px]! left-[65px] {dark:,}text-white/{0..100..10} {dark:,}bg-white/{0..100..10} {dark:,}text-{base,primary}-{50,{100..900},950} dark:hover:bg-white/[.06] {-,}translate-{x,y}-{1/2}");
 @source inline("{-,}{top,bottom,left,right}-{1/2,{0..8}} {!,}leading-[38px] {lg:,}leading-{6..16} {md:,lg:,}text-{default,base,link,icon,subtle,important,transparent,lg,xl,2xl,3xl,4xl}");
 @source inline("bg-linear-to-{{t,r,b,l,tl,tr,bl,br}} {dark:,}{from,to}-{{{base,primary}-{50,{100..900..100},950}},white}");
@@ -18,7 +20,7 @@
 @source inline("{md:,lg:,}border-{0,2} {md:,lg:,}border-{t,r,b,l} {md:,lg:,}border-{t,r,b,l}-{0,2}");
 @source inline("{!,}{hover:,dark:,}{bg,border}-primary-{50,{100..900..100},950}");
 @source inline("{hover:,dark:,}border-base-{50,{100..900..100},950} {hover:,dark:,}border-transparent");
-@source inline("{hover:,dark:,}bg-{base,red,green,blue,orange}-{50,{100..900..100},950} bg-clip-text");
+@source inline("{hover:,dark:,}{!,}bg-{base,red,green,blue,orange}-{50,{100..900..100},950} bg-clip-text");
 @source inline("{md:,lg:,}{min-h,h,min-w,w}-{1..10} {md:,lg:,}h-{1..10} {md:,lg:,}w-{fit,1/2,1/3,2/3,1/4,2/4,3/4,1/5,2/5,3/5,4/5,1/6,2/6,3/6,4/6,5/6,1/7,2/7,3/7,4/7,5/7,6/7,1..10,96}");
 @source inline("{md:,lg:,xl:,}gap-{0.5,{1..16}}");
 @source inline("{md:,lg:,xl:,}grid-cols-{1..16}");
@@ -221,6 +223,14 @@
   }
 }
 
+@utility range-input {
+  @apply appearance-none absolute h-1 pointer-events-none rounded-default w-full z-0;
+
+  &::-webkit-slider-thumb,
+  &::-moz-range-thumb {
+    @apply appearance-none border bg-white cursor-pointer h-3.5 w-3.5 rounded-full border-base-200 pointer-events-auto shadow-xs z-50;
+  }
+}
 
 @utility scrollable-top {
   @apply after:absolute after:content-[''] after:bg-linear-to-t after:from-base-100 after:h-4 after:left-0 after:right-0 after:-top-px after:-translate-y-full dark:after:bg-none;
@@ -235,7 +245,7 @@
 }
 
 .errorlist {
-  @apply *:before:align-bottom *:before:content-['warning'] *:before:material-symbols-outlined *:before:mr-1;
+  @apply *:before:align-bottom *:before:content-['warning'] *:before:material-symbols-outlined *:before:mr-1 rtl:*:before:mr-0 rtl:*:before:ml-1;
 }
 
 [x-cloak] {
@@ -280,6 +290,17 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 /*******************************************************
+ Dialog
+ *******************************************************/
+dialog {
+  @apply !border-0 bg-white fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 relative rounded-default p-4 shadow-lg w-md dark:bg-base-800;
+}
+
+dialog::backdrop {
+  @apply backdrop-blur-xs bg-base-900/20 dark:bg-base-900/80;
+}
+
+/*******************************************************
  Table
  *******************************************************/
 table tr.selected td,
@@ -291,7 +312,7 @@ table tr.selected th {
  Datetime
  *******************************************************/
 .datetimeshortcuts {
-  @apply absolute flex flex-row-reverse items-center right-px text-[0px] top-px;
+  @apply absolute flex flex-row-reverse items-center end-px text-[0px] top-px;
 }
 
 .datetimeshortcuts a,
@@ -329,7 +350,7 @@ table tr.selected th {
 }
 
 .timezonewarning {
-  @apply absolute block items-center right-11 top-2 text-base-500 truncate;
+  @apply absolute block items-center end-11 top-2 text-base-500 truncate;
   font-size: 0;
 }
 
@@ -350,7 +371,11 @@ table tr.selected th {
  Selector
  *******************************************************/
 .selector {
-  @apply flex flex-col grow items-center max-w-5xl md:flex-row;
+  @apply flex flex-col grow items-center md:flex-row;
+}
+
+tr:has(.selector) > td.field-tabular {
+  @apply align-top;
 }
 
 .selector .selector-available-title label,
@@ -367,7 +392,11 @@ table tr.selected th {
 }
 
 .selector option {
-  @apply px-3 text-base-500 text-sm truncate dark:text-base-300;
+  @apply px-3 text-base-500 text-sm whitespace-normal wrap-anywhere dark:text-base-300;
+}
+
+.selector option:nth-child(even):not(:checked) {
+  @apply bg-base-100 dark:bg-base-800;
 }
 
 .selector .list-footer-display {
@@ -376,7 +405,7 @@ table tr.selected th {
 
 .selector-chosen,
 .selector-available {
-  @apply border border-base-200 flex flex-col grow rounded-default self-stretch shadow-xs md:w-72 lg:w-96 dark:border-base-700;
+  @apply border border-base-200 flex flex-col grow rounded-default self-stretch shadow-xs md:basis-0 md:min-w-[240px] dark:border-base-700;
 }
 
 .selector-chosen h2,
@@ -420,6 +449,11 @@ table tr.selected th {
 
 .selector-remove:after {
   content: "arrow_back";
+}
+
+[dir="rtl"] .selector-add:after,
+[dir="rtl"] .selector-remove:after {
+  @apply -scale-x-100 max-md:-rotate-90;
 }
 
 .related-widget-wrapper {
@@ -586,6 +620,10 @@ fieldset details > summary:after {
   content: "expand_more";
 }
 
+[dir="rtl"] fieldset details > summary:after {
+  @apply left-3 right-auto;
+}
+
 fieldset details[open] > summary {
   @apply mb-4;
 }
@@ -603,7 +641,7 @@ fieldset details[open] > summary:after {
 
 .calendarbox,
 .clockbox {
-  @apply bg-white border border-base-200 rounded-default shadow-xs w-80 !z-70 dark:bg-base-800 dark:border-base-700 fixed! left-1/2! top-1/2! -translate-x-1/2 -translate-y-1/2;
+  @apply bg-white border border-base-200 rounded-default shadow-xs w-80 !z-[1000] dark:bg-base-800 dark:border-base-700 fixed! left-1/2! top-1/2! -translate-x-1/2 -translate-y-1/2 rtl:right-auto!;
 }
 
 .calendar caption {
@@ -647,12 +685,12 @@ fieldset details[open] > summary:after {
 }
 
 .calendarnav-previous {
-  @apply absolute block ml-2 mt-2 left-0 text-[0px] top-0;
+  @apply absolute block ms-2 mt-2 start-0 text-[0px] top-0 rtl:-scale-x-100;
 }
 
 .calendarnav-next,
 .calendarnav-previous {
-  @apply after:border after:border-base-200 after:flex after:h-7 after:items-center after:justify-center after:material-symbols-outlined after:rounded-full after:transition-all after:w-7 dark:after:bg-base-800 dark:after:border-base-700;
+  @apply after:border after:border-base-200 after:flex after:h-7 after:items-center after:justify-center after:material-symbols-outlined after:rounded-full after:w-7 dark:after:bg-base-800 dark:after:border-base-700 dark:after:text-white;
 }
 
 .calendarnav-previous:after {
@@ -666,7 +704,7 @@ fieldset details[open] > summary:after {
 }
 
 .calendarnav-next {
-  @apply absolute block mr-2 mt-2 right-0 text-[0px] top-0;
+  @apply absolute block me-2 mt-2 end-0 text-[0px] top-0 rtl:-scale-x-100;
 }
 
 /*******************************************************
@@ -704,33 +742,6 @@ fieldset details[open] > summary:after {
 }
 
 /*******************************************************
- Filters
- *******************************************************/
-#changelist-filter .admin-numeric-filter-slider .noUi-handle {
-  @apply bg-white border border-base-200 cursor-pointer h-4 -right-4 rounded-full shadow-xs w-4 dark:bg-base-200 dark:border-base-200;
-}
-
-#changelist-filter .admin-numeric-filter-slider .noUi-handle-upper {
-  @apply right-0;
-}
-
-#changelist-filter .admin-numeric-filter-slider .noUi-handle:after {
-  content: none;
-}
-
-#changelist-filter .admin-numeric-filter-slider .noUi-handle:before {
-  content: none;
-}
-
-#changelist-filter .admin-numeric-filter-slider.noUi-target {
-  @apply bg-base-200 border-0 h-1 shadow-none dark:bg-base-600;
-}
-
-#changelist-filter .admin-numeric-filter-slider .noUi-connect {
-  @apply bg-primary-600 border-0 h-1;
-}
-
-/*******************************************************
  Trix
  *******************************************************/
 trix-toolbar[id^="trix-toolbar-"] {
@@ -739,29 +750,6 @@ trix-toolbar[id^="trix-toolbar-"] {
 
 .trix-active {
   @apply text-primary-600;
-}
-
-/*******************************************************
- django-modeltranslation
- *******************************************************/
-.ui-tabs {
-  @apply flex flex-col;
-}
-
-.ui-tabs.ui-widget .ui-tabs-nav {
-  @apply bg-base-100 border-0 flex gap-2 m-0 ml-3 mb-0 mt-3 mr-auto p-1 rounded-default text-sm dark:bg-white/[.04] after:hidden;
-}
-
-.ui-tabs.ui-widget .ui-tabs-nav li {
-  @apply border-0 top-0;
-}
-
-.ui-tabs.ui-widget .ui-tabs-nav li a {
-  @apply bg-transparent border-0 flex flex-row font-medium items-center m-0 px-2.5 py-1 rounded-default text-base-400 text-sm hover:bg-base-700/[.04] hover:text-base-700 dark:hover:bg-white/[.04] dark:hover:text-white;
-}
-
-.ui-tabs.ui-widget .ui-tabs-nav li.ui-tabs-active a {
-  @apply flex flex-row font-medium items-center px-2.5 py-1 rounded-default  bg-white shadow-xs text-base-700 hover:bg-white dark:bg-base-900 dark:hover:bg-base-900 dark:text-white;
 }
 
 /*******************************************************
@@ -801,12 +789,14 @@ div.djangoql-completion .syntax-help {
 }
 
 /*******************************************************
- Django Import Export
+ Django Import Export &  Django Revision Compare
  *******************************************************/
+.revision-compare ins,
 .import-preview-table ins {
   @apply !bg-green-100 !no-underline text-green-700 dark:!bg-green-500/20 dark:!text-green-400;
 }
 
+.revision-compare del,
 .import-preview-table del {
   @apply !bg-red-100 !no-underline text-red-700 dark:!bg-red-500/20 dark:!text-red-400;
 }
@@ -1159,6 +1149,119 @@ div.jsoneditor-tree,
 
 .jsoneditor-modal table td, .jsoneditor-modal table th {
   @apply !font-sans !text-default;
+}
+
+/*******************************************************
+ Jedison
+ *******************************************************/
+#jedison-container .select-wrapper:after {
+  @apply content-['expand\_more'] material-symbols-outlined absolute group-[.primary]:text-white pointer-events-none mr-[12px] right-0 text-base-400 bottom-2.5 hover:text-base-700 dark:text-base-500 dark:hover:text-base-200;
+}
+
+.jedi-children-slot {
+  @apply flex flex-col gap-3;
+}
+
+.jedi-description {
+  @apply mt-2 text-subtle text-xs;
+}
+
+/* Fieldset */
+.jsonschema-container > div >.jedi-editor-fieldset {
+  @apply max-w-4xl;
+}
+
+.jedi-editor-fieldset {
+  @apply border border-base-200 flex flex-col overflow-hidden p-3 rounded-default shadow-xs dark:border-base-700;
+}
+
+/* Legend */
+.jedi-editor-legend {
+  @apply float-left border-b border-base-200 flex flex-row mb-3 pb-3 justify-between -mx-3 px-3 dark:border-base-700 w-[calc(100%+24px)];
+}
+
+.jedi-editor-legend label {
+  @apply font-semibold text-important;
+}
+
+.jedi-legend-warning {
+  @apply ms-2 text-red-600 dark:text-red-500;
+}
+
+/* Messages */
+.jedi-editor-card-body > .jedi-messages-slot .jedi-error-message {
+  @apply bg-red-100 leading-[18px] mb-3 px-3 py-2.5 rounded-default text-red-700 dark:bg-red-500/20 dark:text-red-400;
+}
+
+.jedi-editor-card-body .group .jedi-error-message {
+  @apply mt-2 text-red-600 text-xs dark:text-red-500;
+}
+
+.jedi-actions-slot, .jedi-description, .jedi-messages-slot {
+  @apply empty:!hidden;
+}
+
+/* Buttons */
+.jedi-btn-group {
+  @apply block flex flex-row gap-2;
+}
+
+.jedi-btn {
+  @apply font-medium flex items-center rounded-default justify-center whitespace-nowrap cursor-pointer px-2 py-0.5 border border-base-200 bg-white shadow-xs text-important dark:border-base-700 dark:bg-transparent hover:bg-base-100/80 dark:hover:bg-base-800/80 self-center lg:-my-2
+}
+.jedi-label {
+  @apply capitalize;
+}
+
+.jedi-properties-group {
+  @apply flex flex-col gap-2;
+}
+
+/* Array */
+.jedi-array-item {
+  @apply flex-row-reverse flex gap-2;
+}
+
+.jedi-array-item .jedi-actions-slot {
+  @apply flex items-end;
+}
+
+.jedi-array-item .jedi-array-actions-slot {
+  @apply flex h-[38px];
+}
+
+.jedi-array-item-body {
+  @apply grow;
+}
+
+.jedi-btn.jedi-array-add {
+  @apply bg-primary-600 text-white border-transparent shadow-none hover:bg-primary-600/80;
+}
+
+.jedi-btn.jedi-array-delete,
+.jedi-btn.jedi-array-move-up,
+.jedi-btn.jedi-array-move-down {
+  @apply h-[38px] w-[38px];
+}
+
+.jedi-btn.jedi-array-delete span,
+.jedi-btn.jedi-array-move-up span,
+.jedi-btn.jedi-array-move-down span {
+  @apply hidden;
+}
+
+.jedi-btn.jedi-array-delete:after,
+.jedi-btn.jedi-array-move-up:after,
+.jedi-btn.jedi-array-move-down:after {
+  @apply material-symbols-outlined content-['close'] text-[16px] text-icon;
+}
+
+.jedi-btn.jedi-array-move-up:after {
+  @apply content-['arrow\_upward'];
+}
+
+.jedi-btn.jedi-array-move-down:after {
+  @apply content-['arrow\_downward'];
 }
 
 /*******************************************************

@@ -1,13 +1,13 @@
 import datetime
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from typing import Any
 
 from django import VERSION as DJANGO_VERSION
-from django.contrib.admin import SimpleListFilter
+from django.contrib.admin import ListFilter, SimpleListFilter
 from django.contrib.admin.options import IS_FACETS_VAR, IS_POPUP_VAR
 from django.contrib.admin.templatetags.admin_list import (
     ResultList,
-    _coerce_field_name,  # ty:ignore[unresolved-import]
+    _coerce_field_name,  # ty:ignore[missing-module-member]
     admin_actions,
     result_hidden_fields,
 )
@@ -55,7 +55,7 @@ TABLE_CELL_CLASSES = [
     "px-3",
     "py-1.5",
     "h-[45px]",
-    "text-left",
+    "text-start",
     "first:border-t",
     "dark:border-base-800",
 ]
@@ -63,16 +63,16 @@ TABLE_CELL_CLASSES = [
 TABLE_ACTION_CELL_CLASSES = [
     "action-checkbox",
     "align-middle",
-    "pl-3",
+    "ps-3",
     "py-2",
-    "text-left",
+    "text-start",
     "border-t",
     "border-base-200",
     "dark:border-base-800",
 ]
 
 
-def result_headers(cl):
+def result_headers(cl: ChangeList) -> Generator[dict[str, Any]]:  # noqa: PLR0912, PLR0915
     """
     Generate the list column headers.
     """
@@ -103,6 +103,7 @@ def result_headers(cl):
                     ).render("action-toggle", False),
                     "class_attrib": mark_safe("action-checkbox-column"),
                     "sortable": False,
+                    "formatting": getattr(attr, "formatting", None),
                 }
                 continue
 
@@ -114,16 +115,28 @@ def result_headers(cl):
                 is_field_sortable = False
 
         if not is_field_sortable:
+            th_classes = [
+                format_html("column-{}", field_name),
+            ]
+
+            if hasattr(attr, "wrapper_class"):
+                th_classes.append(str(attr.wrapper_class))
+
             # Not sortable
             yield {
                 "text": text,
-                "class_attrib": format_html("column-{}", field_name),
+                "class_attrib": format_html("{}", " ".join(th_classes)),
                 "sortable": False,
+                "formatting": getattr(attr, "formatting", None),
             }
             continue
 
         # OK, it is sortable if we got this far
         th_classes = ["sortable", f"column-{field_name}"]
+
+        if hasattr(attr, "wrapper_class"):
+            th_classes.append(str(attr.wrapper_class))
+
         order_type = ""
         new_order_type = "asc"
         sort_priority = 0
@@ -134,7 +147,7 @@ def result_headers(cl):
         # Is it currently being sorted on?
         is_sorted = i in ordering_field_columns
         if is_sorted:
-            order_type = ordering_field_columns.get(i).lower()
+            order_type = ordering_field_columns.get(i).lower()  # ty: ignore[missing-union-attribute]
             sort_priority = list(ordering_field_columns).index(i) + 1
             th_classes.append(f"sorted {order_type}ending")
             new_order_type = {"asc": "desc", "desc": "asc"}[order_type]
@@ -173,6 +186,7 @@ def result_headers(cl):
             "url_primary": cl.get_query_string({ORDER_VAR: ".".join(o_list_primary)}),
             "url_remove": cl.get_query_string({ORDER_VAR: ".".join(o_list_remove)}),
             "url_toggle": cl.get_query_string({ORDER_VAR: ".".join(o_list_toggle)}),
+            "formatting": getattr(attr, "formatting", None),
             "class_attrib": format_html("{}", " ".join(th_classes))
             if th_classes
             else "",
@@ -180,9 +194,9 @@ def result_headers(cl):
 
 
 def items_for_result(  # noqa: PLR0915, PLR0912
-    cl: ChangeList, result: Model, form
-) -> Generator[SafeText, None, None]:
-    def link_in_col(is_first: bool, field_name: str, cl: ChangeList) -> bool:
+    cl: ChangeList, result: Model, form: ModelForm | None
+) -> Generator[SafeText]:
+    def link_in_col(is_first: bool, field_name: Callable | str, cl: ChangeList) -> bool:
         if cl.list_display_links is None:
             return False
         if is_first and not cl.list_display_links:
@@ -191,7 +205,6 @@ def items_for_result(  # noqa: PLR0915, PLR0912
 
     first = True
     pk = cl.lookup_opts.pk.attname
-    headers = list(result_headers(cl))
 
     for field_index, field_name in enumerate(cl.list_display):
         empty_value_display = cl.model_admin.get_empty_value_display()
@@ -215,9 +228,14 @@ def items_for_result(  # noqa: PLR0915, PLR0912
                 if field_name == "action_checkbox":
                     row_classes = TABLE_ACTION_CELL_CLASSES
                 boolean = getattr(attr, "boolean", False)
+                formatting = getattr(attr, "formatting", None)
                 label = getattr(attr, "label", False)
                 header = getattr(attr, "header", False)
                 dropdown = getattr(attr, "dropdown", False)
+
+                if formatting == "price":
+                    row_classes.append("!text-end")
+                    row_classes.append("tabular-nums")
 
                 if label:
                     result_repr = display_for_label(value, empty_value_display, label)
@@ -280,10 +298,9 @@ def items_for_result(  # noqa: PLR0915, PLR0912
                 )
             row_class = mark_safe(f' class="{" ".join(row_classes)}"')
             yield format_html(
-                '<{}{} data-label="{}">{}</{}>',
+                "<{}{}>{}</{}>",
                 table_tag,
                 row_class,
-                headers[field_index]["text"],
                 link_or_text,
                 table_tag,
             )
@@ -299,7 +316,7 @@ def items_for_result(  # noqa: PLR0915, PLR0912
                     and form[cl.model._meta.pk.name].is_hidden
                 )
             ):
-                bf = form[field_name]
+                bf = form[field_name]  # ty: ignore[invalid-argument-type]
                 result_repr = mark_safe(
                     str(bf)
                     + render_to_string(
@@ -316,16 +333,14 @@ def items_for_result(  # noqa: PLR0915, PLR0912
 
             if field_index != 0:
                 yield format_html(
-                    '<td{} data-label="{}">{}</td>',
+                    "<td{}>{}</td>",
                     row_class,
-                    headers[field_index]["text"],
                     result_repr,
                 )
             else:
                 yield format_html(
-                    '<td{} data-label="{}">{}</td>',
+                    "<td{}>{}</td>",
                     row_class,
-                    _("Select record"),
                     result_repr,
                 )
 
@@ -345,7 +360,7 @@ class UnfoldResultList(ResultList):
         super().__init__(form, *items)
 
 
-def results(cl: ChangeList):
+def results(cl: ChangeList) -> Generator[UnfoldResultList]:
     if hasattr(cl, "formset") and cl.formset:
         for res, form in zip(cl.result_list, cl.formset.forms):
             yield UnfoldResultList(res, form, items_for_result(cl, res, form))
@@ -386,12 +401,14 @@ def result_list_tag(parser: Parser, token: Token) -> InclusionAdminNode:
             func=result_list,
             template_name="change_list_results.html",
         )
+
+    # Older versions of Django used this without name argument
     return InclusionAdminNode(
-        parser,
-        token,
+        parser,  # ty: ignore[invalid-argument-type]
+        token,  # ty: ignore[invalid-argument-type]
         func=result_list,
         template_name="change_list_results.html",
-    )
+    )  # ty: ignore[missing-argument]
 
 
 @register.simple_tag
@@ -425,7 +442,7 @@ def paginator_number(cl: ChangeList, i: str | int) -> str | SafeText:
         )
 
 
-def unfold_search_form(cl):
+def unfold_search_form(cl: ChangeList) -> dict[str, Any]:
     model_name = cl.model_admin.model._meta.model_name
 
     return {
@@ -466,7 +483,7 @@ def unfold_admin_list_filter(
 
 
 @register.filter
-def unfold_horizontal_filters(cl: ChangeList) -> list[SimpleListFilter]:
+def unfold_horizontal_filters(cl: ChangeList) -> list[ListFilter]:
     specs = []
 
     for spec in cl.filter_specs:
@@ -485,7 +502,7 @@ def unfold_horizontal_filters(cl: ChangeList) -> list[SimpleListFilter]:
 
 
 @register.filter
-def unfold_vertical_filters(cl: ChangeList) -> list[SimpleListFilter]:
+def unfold_vertical_filters(cl: ChangeList) -> list[ListFilter]:
     specs = []
 
     for spec in cl.filter_specs:
@@ -505,7 +522,7 @@ def unfold_vertical_filters(cl: ChangeList) -> list[SimpleListFilter]:
 
 
 @register.tag(name="unfold_search_form")
-def unfold_search_form_tag(parser, token):
+def unfold_search_form_tag(parser: Parser, token: Token) -> InclusionAdminNode:
     if DJANGO_VERSION >= (6, 1):
         return InclusionAdminNode(
             "unfold_search_form",
@@ -515,17 +532,19 @@ def unfold_search_form_tag(parser, token):
             template_name="search_form.html",
             takes_context=False,
         )
+
+    # Older versions of Django used this without name argument
     return InclusionAdminNode(
-        parser,
-        token,
+        parser,  # ty: ignore[invalid-argument-type]
+        token,  # ty: ignore[invalid-argument-type]
         func=unfold_search_form,
         template_name="search_form.html",
         takes_context=False,
-    )
+    )  # ty: ignore[missing-argument]
 
 
 @register.tag(name="unfold_admin_actions")
-def unfold_admin_actions_tag(parser, token):
+def unfold_admin_actions_tag(parser: Parser, token: Token) -> InclusionAdminNode:
     if DJANGO_VERSION >= (6, 1):
         return InclusionAdminNode(
             "unfold_admin_actions",
@@ -534,9 +553,11 @@ def unfold_admin_actions_tag(parser, token):
             func=admin_actions,
             template_name="dataset_actions.html",
         )
+
+    # Older versions of Django used this without name argument
     return InclusionAdminNode(
-        parser,
-        token,
+        parser,  # ty: ignore[invalid-argument-type]
+        token,  # ty: ignore[invalid-argument-type]
         func=admin_actions,
         template_name="dataset_actions.html",
-    )
+    )  # ty: ignore[missing-argument]

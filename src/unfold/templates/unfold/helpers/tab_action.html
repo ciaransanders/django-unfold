@@ -1,7 +1,7 @@
 {% load unfold %}
 
 <li class="{% action_item_classes action %}" {% if not link and action.items|length > 0 %}x-data="{actionDropdownOpen: false}" x-ref="actionDropdown{{ action.method_name }}"{% endif %}>
-    <a {% if link %}href="{{ link }}"{% endif %}class="cursor-pointer flex grow items-center gap-2 px-3 py-2 text-left whitespace-nowrap" {% if blank %} target="_blank"{% endif %} {% include "unfold/helpers/attrs.html" with attrs=action.attrs %}
+    <a {% if link %}href="{{ link }}"{% endif %}class="cursor-pointer flex grow items-center gap-2 px-3 py-2 text-start whitespace-nowrap" {% if blank %} target="_blank"{% endif %} {% include "unfold/helpers/attrs.html" with attrs=action.attrs %}
        {% if not link %}
            x-on:click="actionDropdownOpen = !actionDropdownOpen"
            x-bind:class="{'{% if action.variant.value == "default" %}text-primary-600 dark:text-primary-500{% endif %}': actionDropdownOpen }"
@@ -11,14 +11,14 @@
            hx-get="{{ link }}"
            hx-target="#modal-content"
            hx-select="#dialog"
-           x-on:htmx:after-on-load="openModal = true"
+           x-on:htmx:after:request="openModal = true"
        {% endif %}>
         {% if action.icon %}
             <span class="material-symbols-outlined">
                 {{ action.icon }}
             </span>
         {% elif icon %}
-            <span class="material-symbols-outlined">
+            <span class="material-symbols-outlined {% if icon == "open_in_new" %}rtl:-scale-x-100{% endif %}">
                 {{ icon }}
             </span>
         {% endif %}
@@ -26,7 +26,7 @@
         {{ title }}
 
         {% if not link and action.items|length > 0 %}
-            <span class="border-l border-base-200 flex items-center select-none self-stretch ml-auto -mr-1 !ml-1 pl-2
+            <span class="border-s border-base-200 flex items-center select-none self-stretch ms-auto -me-1 !ms-1 ps-2
                          {% if action.variant.value == "primary" %}
                              border-primary-700 dark:border-primary-500
                          {% elif action.variant.value == "danger" %}
@@ -49,16 +49,16 @@
 
     {% if not link and action.items|length > 0 %}
         <template x-teleport="body">
-            <nav x-anchor.bottom-end.offset.4="$refs.actionDropdown{{ action.method_name }}" class="absolute bg-white border border-base-200 flex flex-col -mr-px py-1 right-0 rounded-default shadow-lg top-10 w-72 z-50 dark:bg-base-800 dark:border-base-700" x-transition x-show="actionDropdownOpen" x-on:click.outside="actionDropdownOpen = false">
+            <nav x-anchor.bottom-end.offset.4="$refs.actionDropdown{{ action.method_name }}" class="absolute bg-white border border-base-200 flex flex-col -mr-px py-1 end-0 rounded-default shadow-lg top-10 w-72 z-50 dark:bg-base-800 dark:border-base-700" x-transition x-show="actionDropdownOpen" x-on:click.outside="actionDropdownOpen = false">
                 {% for item in action.items %}
                     <a href="{{ item.path }}"
                        {% if item.dialog %}
                            hx-get="{{ item.path }}"
                            hx-target="#modal-content"
                            hx-select="#dialog"
-                           x-on:htmx:after-on-load="openModal = true"
+                           x-on:htmx:after:request="openModal = true"
                        {% endif %}
-                       class="flex items-center font-normal gap-2 max-h-[30px] mx-1 px-3 py-2 rounded-default text-left hover:bg-base-100 hover:text-base-700 dark:hover:bg-base-700 dark:hover:text-base-200
+                       class="flex items-center font-normal gap-2 max-h-[30px] mx-1 px-3 py-2 rounded-default text-start hover:bg-base-100 hover:text-base-700 dark:hover:bg-base-700 dark:hover:text-base-200
                               {% if item.variant.value == "danger" %}
                                   text-red-700 dark:text-red-400 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/20
                               {% elif item.variant.value == "warning" %}

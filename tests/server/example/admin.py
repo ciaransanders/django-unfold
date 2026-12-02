@@ -13,6 +13,9 @@ from django.utils.translation import gettext_lazy as _
 from hijack.contrib.admin import HijackUserAdminMixin
 from import_export.admin import ImportExportModelAdmin
 from import_export.resources import ModelResource
+from waffle.admin import SampleAdmin as BaseSampleAdmin
+from waffle.admin import SwitchAdmin as BaseSwitchAdmin
+from waffle.models import Flag, Sample, Switch
 
 from example.models import (
     ActionUser,
@@ -67,8 +70,10 @@ from unfold.contrib.import_export.forms import (
     SelectableFieldsExportForm,
 )
 from unfold.contrib.inlines.admin import NonrelatedTabularInline
+from unfold.contrib.waffle.admin import FlagAdmin as BaseFlagAdmin
 from unfold.datasets import BaseDataset
 from unfold.decorators import action, display
+from unfold.enums import ActionVariant
 from unfold.forms import (
     AdminPasswordChangeForm,
     BaseDialogForm,
@@ -85,6 +90,24 @@ from unfold.widgets import (
 )
 
 admin.site.unregister(Group)
+admin.site.unregister(Flag)
+admin.site.unregister(Switch)
+admin.site.unregister(Sample)
+
+
+@admin.register(Flag)
+class FlagAdmin(BaseFlagAdmin):
+    pass
+
+
+@admin.register(Switch)
+class SwitchAdmin(ModelAdmin, BaseSwitchAdmin):
+    pass
+
+
+@admin.register(Sample)
+class SampleAdmin(ModelAdmin, BaseSampleAdmin):
+    pass
 
 
 class UserTagInline(StackedInline):
@@ -231,6 +254,7 @@ class UserAdmin(
                     "custom_readonly_field",
                     "another_readonly_field",
                     "html_readonly_field",
+                    "data",
                 )
             },
         ),
@@ -447,6 +471,7 @@ class FilterUserAdmin(UserAdmin):
         CustomColorMultipleDropdownFilter,
         # Date/time filters
         ("date_joined", RangeDateFilter),
+        ("birth_date", RangeDateFilter),
         ("last_login", RangeDateTimeFilter),
         # Choice filters
         ("status", ChoicesRadioFilter),
@@ -691,6 +716,7 @@ class ActionsUserAdmin(BaseUserAdmin, ModelAdmin):
     ]
     actions_row = [
         "changelist_row_action",
+        "changelist_row_action_variant",
         "changelist_row_action_mixed_permissions_true",
         "changelist_row_action_mixed_permissions_false",
         "changelist_row_action_mixed_permissions_perm_not_granted",
@@ -721,6 +747,7 @@ class ActionsUserAdmin(BaseUserAdmin, ModelAdmin):
         "submit_line_action_permission_true",
         "submit_line_action_permission_false",
         "submit_line_action_multiple_different_permissions",
+        "submit_line_action_variant",
     ]
 
     ######################################################################
@@ -816,6 +843,14 @@ class ActionsUserAdmin(BaseUserAdmin, ModelAdmin):
     def changelist_row_action(self, request, object_id):
         messages.success(request, "Changelist row action successfully executed")
         return redirect(reverse_lazy("admin:example_user_changelist"))
+
+    @action(
+        description="Changelist row action variant",
+        variant=ActionVariant.SUCCESS,
+        extra_options={"display_in_dropdown": False},
+    )
+    def changelist_row_action_variant(self, request, object_id):
+        pass
 
     @action(
         description="Changelist row action with mixed permissions true",
@@ -995,6 +1030,10 @@ class ActionsUserAdmin(BaseUserAdmin, ModelAdmin):
     def submit_line_action(self, request, obj):
         messages.success(request, "Submit line action successfully executed")
 
+    @action(description="Submit line action variant", variant=ActionVariant.SUCCESS)
+    def submit_line_action_variant(self, request, obj):
+        pass
+
     @action(
         description="Submit line action with mixed permissions true",
         permissions=["submit_line_action_true", "example.view_user"],
@@ -1116,3 +1155,9 @@ class TaskAdmin(ModelAdmin):
 @admin.register(Profile)
 class ProfileAdmin(ModelAdmin):
     search_fields = ["name"]
+
+
+@admin.register(Post)
+class PostAdmin(ModelAdmin):
+    list_display = ("title",)
+    ordering_field = "weight"
