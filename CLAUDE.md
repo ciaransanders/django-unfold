@@ -219,3 +219,16 @@ rebuild; never hand-merge it.
 7. **RTL logical classes**: upstream converted `ml-/mr-/pl-/pr-/left-/right-` to
    `ms-/me-/ps-/pe-/start-/end-`. When a conflict is only that, take upstream's class
    and re-apply our change on top.
+8. **htmx 4** (#2426, upstream 0.111.0): the fork ships upstream's htmx 4 unchanged.
+   Thermaline loads no htmx of its own, so every `hx-*` template there runs on
+   unfold's copy; it was ported to htmx 4 on the 2026-12 sync (`:inherited` targets,
+   `htmx:after:request` / `htmx:response:error` / `htmx:error` / `htmx:after:swap`
+   event names with `detail.ctx`, `hx-disable`, no `hx-history`, `HX-Target` read as
+   `tag#id`, and `htmx.config.noSwap` restoring "don't swap 4xx/5xx" via
+   `static/js/admin/htmx_config.js` in `UNFOLD["SCRIPTS"]`). When upstream bumps htmx
+   again, grep thermaline for `hx-`, `htmx:` and `HX-` and re-test the dashboard tabs,
+   tracking inventory / work center filters and scan forms, the clock page and the
+   job schedule New Ship-To dialog.
+   Known upstream bug: `app.js`'s `htmx:after:swap` inline re-init handler calls
+   `JSON.parse(e.target.dataset.inlineFormset)` without a guard, so any swap of
+   content holding `.form-row`s outside an inline formset logs a harmless error.
