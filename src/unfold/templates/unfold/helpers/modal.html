@@ -1,8 +1,9 @@
+{# Custom (fork): no overlay for the filter sheet inside a related-lookup popup, where it blurs the changelist into the page behind the modal. #}
 <div id="modal-overlay" class="backdrop-blur-xs bg-base-900/20 bottom-0 fixed left-0 mr-1 right-0 top-0 z-60 dark:bg-base-900/80"
      x-cloak
      x-transition.opacity.duration.25ms
      x-transition:leave.duration.0ms
-     x-show="openModal || modalLoading || shortcutsOpen || filterModalOpen || openCommandResults"
+     x-show="openModal || modalLoading || shortcutsOpen || {% if not is_popup %}filterModalOpen || {% endif %}openCommandResults"
      x-on:click="modalLoading = false"
      x-on:keydown.escape.window="openModal = modalLoading = shortcutsOpen = filterModalOpen = openCommandResults = false">
 </div>

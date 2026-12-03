@@ -117,6 +117,10 @@ Upstream's own tests: `pytest --no-cov` (needs the `dev` dependency group).
   `closeModalOnIframeEscape()` listens for Escape inside the iframe's window, since
   key presses there never reach the parent's `keydown.escape.window` handler; it
   leaves Escape alone when the iframe has its own modal/select2 open.
+- **No filter overlay in popups** (`unfold/helpers/modal.html`): the `#modal-overlay`
+  leaves out `filterModalOpen` when `is_popup`. Inside a related-lookup iframe the
+  filter sheet otherwise blurs and dims the changelist, so it looks see-through against
+  the page behind the modal.
 - **Close / cancel inside a related modal**: `admin/submit_line.html` adds a
   `related-modal-close` class to the change form's Close button when `is_popup`, and
   `app.js` closes the parent modal on clicks on it or on the delete page's
