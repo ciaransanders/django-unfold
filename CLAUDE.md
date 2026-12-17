@@ -173,6 +173,9 @@ Upstream's own tests: `pytest --no-cov` (needs the `dev` dependency group).
   **always visible** (`inline-block` instead of `group-hover/title:block hidden`), and
   "Change" opens in a new tab (`target="_blank" rel="noopener"`).
 - **`unfold/helpers/tab_action.html`**: action dropdown widened `w-52` → `w-72`.
+- **`unfold/helpers/actions_row.html`**: the changelist row actions dropdown (⋮) is
+  `min-w-52` instead of a fixed `w-48`, and its labels are `whitespace-nowrap` instead of
+  `truncate`, so action names show in full.
 - **Theme before first paint** (`unfold/layouts/skeleton.html` + `styles.css` +
   `app.js`):
   - An inline `<script>` at the top of `<head>` applies `dark`/`light` to `<html>` from
