@@ -22,7 +22,7 @@
                         </span>
 
                         <template x-teleport="body">
-                            <nav x-anchor.bottom-end.offset.4="$refs.rowDropdown{{ action_id }}" class="bg-white border border-base-200 flex flex-col py-1 rounded-default shadow-lg text-sm top-7 z-50 w-48 dark:bg-base-800 dark:border-base-700" x-cloak x-show="openActionsId{{ action_id }}" x-transition x-on:click.outside="openActionsId{{ action_id }} = false">
+                            <nav x-anchor.bottom-end.offset.4="$refs.rowDropdown{{ action_id }}" class="bg-white border border-base-200 flex flex-col py-1 rounded-default shadow-lg text-sm top-7 z-50 min-w-52 dark:bg-base-800 dark:border-base-700" x-cloak x-show="openActionsId{{ action_id }}" x-transition x-on:click.outside="openActionsId{{ action_id }} = false">
                                 {% for action in actions %}
                                     {% if action.display_in_dropdown %}
                                         <a href="{% url action.raw_path instance_pk %}"
@@ -39,7 +39,7 @@
                                                 </span>
                                             {% endif %}
 
-                                            <span class="grow truncate">
+                                            <span class="grow whitespace-nowrap">
                                                 {{ action.title }}
                                             </span>
                                         </a>
